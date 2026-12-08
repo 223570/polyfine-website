@@ -2,46 +2,77 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  brand, company, categories, applications, applicationParts, applicationDetailPhotoAlt, applicationValidation,
+  brand, company, categories, applications, applicationParts, industrialApplicationNotes, applicationDetailPhotoAlt, applicationValidation,
   materials, processes, properties, adhesion, materialValidationTests, selectionValidation,
-  products, productionProducts, capabilities, flameRetardantTests, manufacturingExamples, laboratoryEquipment, services, articles, jobs,
+  products, productionProducts, capabilities, flameRetardantTests, manufacturingExamples, researchProjectGroups, researchTestMethods, publicPatentGroups, laboratoryEquipment, industryNews, articles, careerAreas, jobs,
 } from './src/content.mjs';
 
 process.chdir(dirname(fileURLToPath(import.meta.url)));
-const hosting = new URL(process.env.POLYFINE_ORIGIN || 'https://polyfine-v7-review.choicedish4.chatgpt.site');
+const reviewOrigin = 'https://polyfine-v7-review.choicedish4.chatgpt.site';
+const hosting = new URL(process.env.POLYFINE_ORIGIN || reviewOrigin);
+if (!hosting.pathname.endsWith('/')) hosting.pathname += '/';
 const indexable = process.env.POLYFINE_INDEXABLE === '1';
+const staticPages = process.env.POLYFINE_STATIC_PAGES === '1';
+const publicContact = staticPages ? {
+  phone:(process.env.POLYFINE_CONTACT_PHONE ?? '').trim(),
+  email:(process.env.POLYFINE_CONTACT_EMAIL ?? '').trim(),
+  resumeEnabled:false,
+} : null;
+if (staticPages && (!process.env.POLYFINE_ORIGIN || !/^[^\s@<>,;]+@(?:qq\.com|foxmail\.com)$/i.test(publicContact.email))) {
+  throw new Error('静态官网需要配置正式网址和完整的 QQ 联系邮箱。');
+}
+const outputDir = 'dist';
+const assetsDir = `${outputDir}/assets`;
 const brandName = `${brand.en} ${brand.zh}`;
 const englishBrandName = `${brand.en} ${brand.descriptor}`;
-const resumeDemoEmail = 'recruitment@example.com';
 const contentStatus = {
   company:['公司资料','Company information'],
   registered:['公开登记资料','Public registration record'],
   category:['登记业务类别','Registered business category'],
   production:['现生产产品','Current production'],
-  recruitment:['岗位方向示例','Illustrative career path'],
+  recruitment:['岗位方向','Career paths'],
 };
 const esc = (value = '') => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const json = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 const pairs = (object) => Object.entries(object);
+const workflowRoute = 'manufacturing';
+const researchRoute = 'manufacturing/research';
 const laboratoryRoute = 'manufacturing/laboratory';
 const resumeRoute = 'careers/resume';
-const resumeTitle = ['填写简历','Fill in your résumé'];
-const resumeDescription = ['选择意向岗位并填写简历。','Choose a role and fill in your résumé.'];
-const productionCatalog = 'products/pellets#production-products';
+const resumeTitle = ['填写简历','Complete your application'];
+const resumeMethods = {
+  attachment:['上传简历','Upload résumé'],
+  manual:['手动填写','Enter manually'],
+};
+const resumeDescription = ['选择意向岗位，上传简历或直接填写经历。','Choose a role and upload your résumé or enter your experience.'];
+const productionCatalog = 'products#production-products';
+const selectionCatalog = 'products/selection';
+const selectionResultsRoute = `${selectionCatalog}/all`;
+const selectionCatalogTitle = ['产品查找器','Product finder'];
+const selectionGuideTitle = ['选型指南','Material selection guides'];
+const selectionResultsTitle = ['全部选型','All material options'];
+const selectionCatalogDescription = ['按关键词、基材或应用查找在产产品与材料选型指南。','Find current products and material selection guides by keyword, substrate or application.'];
 const catalogProducts = [...productionProducts,...products];
+const workflowTitle = ['工艺与验证','Process & validation'];
+const researchTitle = ['研发与实验','Research & testing'];
+const researchProjectsTitle = ['研发项目','Research projects'];
+const publicPatentsTitle = ['公开专利','Public patents'];
 const laboratoryTitle = ['实验室设备','Laboratory equipment'];
-const laboratoryParent = 'manufacturing#quality';
-const qualityTitle = capabilities.quality.slice(0,2);
+const laboratoryOverview = `${researchRoute}#lab-equipment`;
 const laboratoryGroups = pairs(laboratoryEquipment);
 const flameRetardantLinks = [
   ['product/pp-flame-retardant-masterbatch',['查看 PP 阻燃母粒','View PP Flame Retardant Masterbatch']],
-  [`${laboratoryRoute}#lab-fire`,['查看燃烧与安全测试设备','View flammability testing equipment']],
+  [`${laboratoryRoute}#lab-fire`,['查看燃烧与安全试验设备','View flammability assessment equipment']],
 ];
 const laboratoryDevices = laboratoryGroups.flatMap(([,group])=>group.devices);
 const laboratoryDescription = [
   `按用途浏览聚美实验室的 ${laboratoryDevices.length} 项设备与模块。`,
   `Browse ${laboratoryDevices.length} laboratory instruments and modules by use.`,
 ];
+const laboratoryHighlights = {
+  mechanical:'E13', flow:'E20', thermal:'E02', analytical:'E10',
+  fire:'E01', preparation:'E25', auxiliary:'E27',
+};
 const laboratoryImage = (id, image) => image ?? `lab-${id.toLowerCase()}.jpg`;
 const laboratoryDeviceAnchor = id => `lab-device-${id.toLowerCase()}`;
 const imageFiles = {
@@ -52,9 +83,11 @@ const imageFiles = {
   heroProcess:'hero-moulding.webp',
   exploreProducts:'explore-products.jpg', exploreApplications:'explore-applications.jpg',
   exploreManufacturing:'explore-manufacturing.jpg', exploreServices:'explore-services.jpg',
+  aboutMaterials:'about-industrial-extrusion.webp',
   exploreAbout:'explore-about.jpg', exploreCareers:'explore-careers.jpg',
   manufacturingResearch:'manufacturing-research.jpg', manufacturingProcess:'manufacturing-process.jpg',
   manufacturingTesting:'manufacturing-testing.jpg',
+  insightMaterialSelection:'insights-material-selection.jpg',
 };
 const applicationImages = Object.fromEntries(pairs(applications).map(([id])=>[id,`application-${id}.jpg`]));
 const applicationDetailImage = id => `application-detail-${id}.jpg`;
@@ -75,73 +108,93 @@ const shapes = {
   world:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
-  chat:'<path d="M5 5h14v11H9l-4 3V5Zm3 5h8m-8 3h5"/>',
+  phone:'<path d="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3l-5-2-1.5 2.5a13 13 0 0 1-8-8L9 8 7 3Z"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
   file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6m-6 4h6"/>',
   upload:'<path d="M12 15V4m-4 4 4-4 4 4M4 14v6h16v-6"/>',
   pause:'<path d="M9 6v12m6-12v12"/>',
   play:'<path d="m9 6 9 6-9 6V6Z"/>',
   arrowdown:'<path d="M12 4v15m-6-6 6 6 6-6"/>',
+  research:'<path d="M9 3h6M10 3v6l-5.1 8.5A2.3 2.3 0 0 0 7 21h10a2.3 2.3 0 0 0 2.1-3.5L14 9V3M8 13h8"/>',
+  production:'<path d="M3 21V10l6 4v-4l6 4V4h4l2 17H3Zm4-3h1m4 0h1m4 0h1"/>',
+  sales:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12c5.5 3 12.5 3 18 0m-9 1v3"/>',
 };
 const icon = (name) => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${shapes[name]}</svg>`;
-const manufacturingMenuItems = pairs(capabilities).map(([id,data])=>({
-  route:`manufacturing#${id}`,
-  name:data.slice(0,2),
-  description:data.slice(2,4),
-  children:[
-    ...(id==='flame-retardant-materials'?flameRetardantLinks:[]),
-    ...(id==='quality'?[[laboratoryRoute,laboratoryTitle],...laboratoryGroups.map(([groupId,{title}])=>[`${laboratoryRoute}#lab-${groupId}`,title])]:[]),
-    [`contact?type=technical&topic=${id}`,['沟通此项需求','Discuss this requirement']],
-  ],
-}));
-const serviceContact = (id, service) => `contact?type=${service.enquiryType}&topic=${id}`;
-const servicesLabel = ['定制与服务','Customisation & services'];
+const industryNewsTitle = ['行业动态','Industry news'];
+const industryNewsRoute = 'insights/industry-news';
+const industryNewsArchiveTitle = ['全部行业动态','All industry news'];
+const industryNewsArchiveDescription = ['按日期浏览材料、加工与行业标准动态。','Browse materials, processing and industry standards news by date.'];
+const industryNewsByDate = [...industryNews].sort((a,b)=>b.date.localeCompare(a.date));
+const technicalInsightsTitle = ['技术洞察','Technical insights'];
+const productsLabel = ['产品中心','Products'];
+const manufacturingLabel = ['研发与制造','R&D & manufacturing'];
+const collaborationLabel = ['技术协作','Technical collaboration'];
+const collaborationRoute = 'manufacturing#technical-collaboration';
+const workflowTitles = {
+  selection:['材料选型','Material selection'],
+  sampling:['试样与加工','Sampling & processing'],
+  validation:['性能验证','Performance validation'],
+};
+const aboutSectionTitles = {
+  company:['企业概况','Company overview'],
+  'about-business':['主要业务','Business areas'],
+  story:['发展历程与资质','Milestones & credentials'],
+  'company-news':['新闻与洞察','News & insights'],
+};
+const aboutHistoryRoute = 'about/history';
+const aboutRegistrationRoute = 'about/registration';
+const aboutRegistrationTitle = ['企业登记信息','Company registration'];
+const aboutHistoryDescription = ['查看聚美的发展历程、企业资质与公开专利入口。','Explore Polyfine’s milestones, credentials and public patent records.'];
+const aboutRegistrationDescription = ['查看芜湖聚美新材料科技有限公司的工商登记信息及主要登记业务。','View the registration and principal registered activities of Wuhu Jumei New Material Technology Co., Ltd.'];
+const applicationOverviewTitle = ['应用总览','Application overview'];
+const industrialSupportRoute = 'applications/industrial-support';
+const industrialSupportTitle = ['工业与配套','Industrial applications'];
+const industrialSupportDescription = ['从设备制件、包装物流、建筑建材到定制配套，按用途查看选材与验证要点。','Explore material selection and validation for industrial components, packaging, construction materials and custom projects.'];
+const industrialApplicationIds = Object.keys(industrialApplicationNotes);
+const applicationOverviewIds = Object.keys(applications).filter(id=>!Object.hasOwn(industrialApplicationNotes,id));
+const applicationMenuLinks = (ids) => ids.map(id=>[`applications/${id}`,applications[id].slice(0,2)]);
 const menu = [
-  { id:'products', title:['产品中心','Products'], media:1,
-    overviewLabel:['产品查找器','Product finder'],
-    feature:['products',['产品查找器','Product finder']], shortcut:['contact?type=pricing',['询价与样品','Pricing and samples']],
-    items:[
-      {route:'products#production-products', name:['现生产产品','Current production'],
-        description:['查看聚美现有产品与技术资料。','Explore products made by Polyfine and their technical information.'],
-        children:productionProducts.map(product=>[`product/${product.id}`,product.name])},
-      {route:'products#material-selection', name:['材料选型','Material selection'],
-        description:['按基材、应用和目标性能查找材料，并对比选型要点。','Find materials by substrate, application and performance target, and compare selection criteria.'],
-        children:[
-          ['products?property=flame#material-selection',['阻燃选型','Flame retardancy']],
-          ['products?property=stiffness#material-selection',['增强选型','Reinforcement for stiffness']],
-          ['products?property=impact#material-selection',['耐冲击选型','Impact resistance']],
-        ]},
+  { id:'about', title:['关于我们','About us'], sections:[
+      {name:['企业信息','Company information'],route:'about',links:[
+        ['about#company',aboutSectionTitles.company],
+        ['about#about-business',aboutSectionTitles['about-business']],
+        [aboutHistoryRoute,aboutSectionTitles.story],
+        [aboutRegistrationRoute,aboutRegistrationTitle],
+      ]},
+      {name:aboutSectionTitles['company-news'],route:'insights',links:[
+        ['insights#industry-news',industryNewsTitle],
+        ['insights#technical-insights',technicalInsightsTitle],
+      ]},
     ] },
-  { id:'applications', title:['应用领域','Applications'], media:12,
-    feature:['products',['产品查找器','Product finder']],
-    items:pairs(applications).map(([id,d])=>({route:`applications/${id}`,name:d.slice(0,2),description:d.slice(2,4),
-      children:[[`products?use=${id}`,['查看相关选型','Find related material options']],[`contact?use=${id}`,['咨询应用需求','Discuss this application']]]})) },
-  { id:'manufacturing', title:['研发与制造','R&D & manufacturing'], media:5,
-    feature:[laboratoryParent,qualityTitle],
-    items:manufacturingMenuItems },
-  { id:'services', title:servicesLabel, media:4,
-    feature:['contact?type=technical',['提交技术需求','Technical enquiry']],
-    items:pairs(services).map(([id,service])=>({
-      route:`services#${id}`, name:service.name, description:service.summary,
-      children:[[serviceContact(id,service),['沟通此项需求','Discuss this requirement']]],
-    })) },
-  { id:'about', title:['关于我们','About us'], media:4,
-    feature:['about#business-scope',['主要登记业务','Principal registered activities']],
-    items:[
-      {route:'about#company',name:['公司简介','Company profile'],
-        description:['聚美成立于2020年，注册于安徽芜湖。业务涵盖高分子材料、塑料加工与技术服务。','Founded in 2020 and registered in Wuhu, Anhui, Polyfine focuses on polymer materials, plastics processing and technical services.'],
-        children:[['about#registration-title',['查看企业登记信息','View company registration details']],['manufacturing',['了解研发与制造','Explore R&D and manufacturing']]]},
-      {route:'about#story',name:['发展历程与资质','Milestones & credentials'],
-        children:[['about#filing-title',['高新技术企业备案','High-tech enterprise filing']]]},
-      {route:'insights',name:['新闻与案例','News & insights'],children:pairs(articles).map(([id,d])=>[`insights/${id}`,d.slice(2,4)])},
-      {route:'contact',name:['联系我们','Contact'],
-        description:['按需求进入询盘页面，整理产品、用途或技术要求。','Choose an enquiry type to prepare your product, application or technical requirements.'],
-        children:[['contact?type=pricing',['产品询价','Product pricing']],['contact?type=sample',['样品申请','Sample request']],['contact?type=technical',['技术咨询','Technical enquiry']]]},
+  { id:'products', title:productsLabel, relatedSections:['product'], sections:[
+      {name:['在产产品','Current products'],route:'products',
+        links:productionProducts.map(product=>[`product/${product.id}`,product.name])},
+      {name:selectionCatalogTitle,route:selectionCatalog,accent:true,links:[
+        [`${selectionCatalog}#material-selection`,selectionGuideTitle],
+      ]},
     ] },
-  { id:'careers', title:['招聘专栏','Careers'], media:5,
-    feature:[resumeRoute,resumeTitle],
-    items:[
-      {route:'careers#roles',name:contentStatus.recruitment,children:jobs.map(job=>[`${resumeRoute}?role=${job.id}`,job.name])},
-      {route:'careers#people',name:['职业方向','Career paths']},
+  { id:'manufacturing', title:[manufacturingLabel[0],'R&D & Mfg.'], sections:[
+      {name:workflowTitle,route:workflowRoute,links:[
+        [`${workflowRoute}#workflow-selection`,workflowTitles.selection],
+        [`${workflowRoute}#workflow-sampling`,workflowTitles.sampling],
+        [`${workflowRoute}#workflow-validation`,workflowTitles.validation],
+      ]},
+      {name:researchTitle,route:researchRoute,links:[
+        [`${researchRoute}#research-projects`,researchProjectsTitle],
+        [`${researchRoute}#public-patents`,publicPatentsTitle],
+        [laboratoryRoute,laboratoryTitle],
+        [`${laboratoryRoute}#lab-fire`,['燃烧与安全试验','Flammability & fire safety']],
+      ]},
+    ] },
+  { id:'applications', title:['应用领域','Applications'], sections:[
+      {name:applicationOverviewTitle,route:'applications',links:applicationMenuLinks(applicationOverviewIds)},
+      {name:industrialSupportTitle,route:industrialSupportRoute,links:applicationMenuLinks(industrialApplicationIds)},
+    ] },
+  { id:'careers', title:['招聘专栏','Careers'], sections:[
+      {name:contentStatus.recruitment,route:'careers',
+        links:pairs(careerAreas).map(([id,area])=>[`careers#career-${id}`,area.name])},
+      {name:resumeTitle,route:resumeRoute,accent:true,
+        links:pairs(resumeMethods).map(([method,label])=>[`${resumeRoute}?method=${method}`,label])},
     ] },
 ];
 
@@ -149,6 +202,7 @@ const routes = new Map();
 const add = (id, title, desc, render, parents = []) => routes.set(id, {title, desc, render, parents});
 const productLink = (id) => `product/${id}`;
 const appLink = (id) => `applications/${id}`;
+const careerPath = (id) => `careers#career-${id}`;
 const productNames = Object.fromEntries(products.map((p)=>[p.id, p.name]));
 function pageStatus(route) {
   const [group, id] = route.split('/');
@@ -157,24 +211,23 @@ function pageStatus(route) {
   if (group === 'about') return contentStatus.company;
 }
 const labels = {
-  products:['产品中心','Product centre'], applications:['应用领域','Applications'], manufacturing:['研发与制造','R&D & manufacturing'],
-  services:servicesLabel, about:['关于我们','About us'], careers:['招聘专栏','Careers'],
+  products:productsLabel, applications:['应用领域','Applications'], manufacturing:manufacturingLabel,
+  about:['关于我们','About us'], careers:['招聘专栏','Careers'],
   contact:['联系我们','Contact'], insights:['新闻与洞察','News & insights'],
   search:['搜索','Search'], all:['全部','All'],
 };
 const titles = {
-  products:['产品查找器','Product finder'], applications:labels.applications, manufacturing:labels.manufacturing, services:labels.services,
-  about:[`关于${brand.zh}`,`About ${brand.en}`], careers:labels.careers, contact:labels.contact, insights:labels.insights,
+  products:labels.products, applications:applicationOverviewTitle,
+  about:[`关于${brand.zh}`,`About ${brand.en}`], careers:labels.careers, insights:labels.insights,
 };
 const descriptions = {
-  products:['查看聚美在产产品，按基材、应用或性能筛选材料选型方向。','See products made by Polyfine and filter material options by substrate, application or performance.'],
-  applications:['从部件用途、成型工艺和目标性能入手，查找适合的材料选型与验证方向。','Find material options and validation criteria based on the part, moulding process and performance requirements.'],
-  manufacturing:['了解聚美的材料研发、制造工艺及实验室验证方向。','Explore materials development, manufacturing processes and laboratory testing at Polyfine.'],
-  services:['查看材料选型、定制打样、加工与售后、进出口合作所需的资料、交付内容和周期确认方式。','See what to prepare, what Polyfine delivers and how timing is agreed for material selection, custom sampling, processing support and international trade.'],
+  products:['了解聚美在产材料的用途、产品信息和生产现场。','Explore the uses, specifications and production of Polyfine materials.'],
+  applications:['从汽车、家电、电子电气与消费电子的典型零部件出发，了解材料的用途和验证方向。','Explore typical parts and material validation in automotive, appliances, electrical equipment and consumer electronics.'],
+  workflow:['了解聚美如何从材料选型出发，制备试样并验证性能。','Explore how Polyfine selects materials, prepares specimens and validates performance.'],
+  research:['查看聚美的材料研发项目、公开专利和实验室设备。','Explore Polyfine’s materials research, public patents and laboratory equipment.'],
   about:[`${company.legalName}成立于2020年，注册地位于安徽省芜湖市湾沚区。`,`Established in 2020, ${brand.en} is registered in Wanzhi District, Wuhu, Anhui, China.`],
-  careers:['以下岗位供了解职业方向。当前招聘岗位和投递方式以公司发布为准。','These examples illustrate career paths. Refer to company announcements for openings and how to apply.'],
-  contact:['整理产品询价、选型、样品及技术合作所需的信息。','Prepare the details needed for pricing, material selection, samples or technical collaboration.'],
-  insights:['查看塑料材料、保护膜及加工工艺的技术指南与应用示例。','Explore technical guides and practical examples for plastics, films and processing methods.'],
+  careers:['了解聚美各团队的岗位方向、职责与任职要求。','Explore career paths, responsibilities and requirements across Polyfine’s teams.'],
+  insights:['关注高分子材料、塑料加工和相关标准的行业动态，阅读材料选型与加工指南。','Follow developments in polymer materials, plastics processing and industry standards, and read technical guides.'],
 };
 
 function outputPath(route, lang) {
@@ -205,58 +258,42 @@ function context(route, lang) {
 
 function wordmark(c, { navigation = false } = {}) {
   const [lead, emphasis] = [brand.en.slice(0, 4), brand.en.slice(4).toUpperCase()];
-  return `<a class="brand" href="${c.link()}" aria-label="${esc(c.t(`${brandName}首页`, `${brand.en} home`))}" translate="no">
+  return `<a class="brand" href="${c.link()}" aria-label="${esc(c.t(`${brandName}首页`, `${brand.en} home`))}"${navigation && !c.route?' aria-current="page"':''} translate="no">
     ${navigation
       ? `<img class="nav-wordmark" src="${c.asset('polyfine-logo-original.png')}" width="675" height="230" alt="">`
-      : `<span class="wordmark" aria-hidden="true"><span class="wordmark-latin"><span class="wordmark-lead">${esc(lead)}</span><strong class="wordmark-emphasis">${esc(emphasis)}</strong><span class="wordmark-descriptor">${esc(brand.descriptor)}</span></span><span class="wordmark-zh" lang="zh-CN">${esc(brand.zh)}</span></span>`}
+      : `<span class="wordmark" aria-hidden="true"><span class="wordmark-latin"><span class="wordmark-lead">${esc(lead)}</span><strong class="wordmark-emphasis">${esc(emphasis)}</strong><span class="wordmark-descriptor">${esc(brand.descriptor)}</span></span><span class="wordmark-zh" lang="zh-CN">${Array.from(brand.zh, character => `<span>${esc(character)}</span>`).join('')}</span></span>`}
   </a>`;
 }
 function statusBadge(c, label, record = false) {
   return label ? `<span class="content-status${record ? ' content-status-record' : ''}">${esc(c.pick(label))}</span>` : '';
 }
 function header(c) {
-  const {t,pick,link,picture,textLink,route,lang}=c;
+  const {t,pick,link,textLink,route,lang}=c;
+  const section = route.split('/')[0];
   return `<a class="skip" href="#main">${t('跳至正文','Skip to content')}</a>
   <header class="site-header site-header--split"><div class="masthead">
     <div class="wrap nav-shell">
       ${wordmark(c, { navigation: true })}
-      <nav id="site-nav" aria-label="${t('主导航','Main navigation')}">
-        <a class="nav-home" href="${route ? link() : '#top'}"${route ? '' : ' aria-current="page"'}>${t('首页','Home')}</a>${menu.map((group)=>{
-          const {items}=group;
-          const selected = items.findIndex(item=>item.route===route || item.children?.some(([url])=>url===route));
-          const activeIndex = selected >= 0 ? selected : 0;
-          const menuItemLink = (destination) => {
-            const href=link(destination);
-            return group.id==='products' && href.startsWith('#') ? link(group.id)+href : href;
-          };
+      <nav id="site-nav" aria-label="${t('主导航','Main navigation')}">${menu.map((group)=>{
+          const currentSection = group.id===section || group.relatedSections?.includes(section);
           return `
         <details class="nav-group">
-          <summary${route.split('/')[0]===group.id||(route.startsWith('product/')&&group.id==='products')?' class="current"':''}>${pick(group.title)}${icon('down')}</summary>
-          <div class="mega"><div class="wrap mega-grid">
-            <div class="mega-categories">
-              <a class="mega-overview" href="${link(group.id)}">${group.overviewLabel?esc(pick(group.overviewLabel)):`${t('浏览','Explore ')}${pick(group.title)}`}${icon('right')}</a>
-              ${items.map((item,i)=>{
-                const current = route===item.route ? ' aria-current="page"' : '';
-                const active = i===activeIndex?' data-menu-active':'';
-                return `<a href="${esc(menuItemLink(item.route))}" data-menu-choice="${i}" aria-controls="nav-${group.id}-${i}"${active}${current}>${pick(item.name)}${icon('right')}</a>`;
-              }).join('')}
+          <summary${currentSection?' class="current"':''}><span class="nav-label">${esc(pick(group.title))}</span>${icon('down')}</summary>
+          <div class="mega">
+            <div class="mega-content">
+              ${group.sections.map(({name,route:destination,accent,links})=>`<div class="mega-section">
+                <h2${accent?' class="mega-heading-accent"':''}>${textLink(destination,pick(name))}</h2>${links?.length?`
+                <ul>${links.map(([url,title])=>`<li><a href="${esc(link(url))}">${esc(pick(title))}</a></li>`).join('')}</ul>`:''}
+              </div>`).join('')}
             </div>
-            <div class="mega-children">${items.map((item,i)=>`<div id="nav-${group.id}-${i}" data-menu-panel="${i}" ${i===activeIndex?'':'hidden'}>
-              <h2><a href="${esc(menuItemLink(item.route))}">${pick(item.name)}</a></h2>${item.description?`<p>${esc(pick(item.description))}</p>`:''}${item.children?.length?`
-              <ul>${item.children.map(([url,title,status])=>`<li>${textLink(url,status?`${pick(status)} · ${pick(title)}`:pick(title))}</li>`).join('')}</ul>`:''}
-            </div>`).join('')}</div>
-            <div class="mega-aside">
-              <a class="mega-feature" href="${esc(link(group.feature[0]))}">${picture(group.media)}<span>${esc(pick(group.feature[1]))}${icon('diagonal')}</span></a>${group.shortcut?`
-              ${textLink(group.shortcut[0],pick(group.shortcut[1]))}`:''}
-            </div>
-          </div></div>
+          </div>
         </details>`;}).join('')}
-        <a class="mobile-contact nav-contact" href="${link('contact')}">${t('联系顾问','Contact us')}${icon('diagonal')}</a>
+        <button class="mobile-contact nav-contact" type="button" data-contact-trigger aria-haspopup="dialog" aria-controls="contact-dialog" hidden>${pick(labels.contact)}${icon('phone')}</button>
       </nav>
       <div class="nav-tools">
         <button type="button" class="nav-tool icon-button" data-open="search-dialog" aria-label="${t('搜索','Search')}">${icon('search')}</button>
         <a class="nav-tool locale" data-locale href="${link(route,lang==='en'?'zh':'en')}" hreflang="${lang==='en'?'zh-CN':'en'}" aria-label="${t('切换至英文','Switch to Chinese')}">${icon('world')}<span>${t('EN','中文')}</span></a>
-        <a class="nav-contact" href="${link('contact')}">${t('联系顾问','Contact')}${icon('diagonal')}</a>
+        <button class="nav-contact" type="button" data-contact-trigger aria-haspopup="dialog" aria-controls="contact-dialog" hidden>${pick(labels.contact)}${icon('phone')}</button>
         <button class="mobile-toggle icon-button" type="button" aria-controls="site-nav" aria-expanded="false" aria-label="${t('打开菜单','Open menu')}" data-menu-toggle>${icon('menu')}${icon('close')}</button>
       </div>
     </div>
@@ -266,48 +303,54 @@ function header(c) {
 function footer(c) {
   const { t,pick,link }=c;
   const footerGroups = [
-    {title:t('产品与技术','Products & technology'), routes:['products','applications','manufacturing']},
-    {title:t('企业与人才','Company & people'), routes:['about','insights','careers']},
-    {title:t('服务与联系','Service & contact'), routes:['services','contact']},
+    {title:t('产品与技术','Products & technology'), links:['products','applications','manufacturing'].map(route=>[route,labels[route]])},
+    {title:t('企业与人才','Company & people'), links:['about','insights','careers'].map(route=>[route,labels[route]])},
+    {title:t('协作与联系','Collaboration & contact'), links:[[collaborationRoute,collaborationLabel]],contact:true},
   ];
   const searchData = Array.from(routes, ([route,page])=>({
     title:[pick(pageStatus(route)),pick(page.title)].filter(Boolean).join(' · '), description:pick(page.desc), href:link(route),
-    keywords:catalogProducts.find(p=>productLink(p.id)===route)?.code ?? '',
+    keywords:route===workflowRoute?pick(manufacturingLabel):catalogProducts.find(p=>productLink(p.id)===route)?.code ?? '',
   }));
   return `<footer class="site-footer"><div class="wrap">
     <div class="footer-grid">
       <div class="footer-brand">${wordmark(c)}<p>${t('材料、制品与技术服务','Materials, parts and technical services')}</p></div>
       <nav class="footer-nav" aria-label="${t('页脚导航','Footer navigation')}">
-        ${footerGroups.map(({title,routes})=>`<div class="footer-nav-group">
+        ${footerGroups.map(({title,links,contact})=>`<div class="footer-nav-group">
           <h2>${title}</h2>
-          <ul>${routes.map(route=>`<li><a href="${link(route)}"${route===c.route?' aria-current="page"':''}>${pick(labels[route])}</a></li>`).join('')}</ul>
+          <ul>${links.map(([route,label])=>`<li><a href="${link(route)}"${route===c.route?' aria-current="page"':''}>${pick(label)}</a></li>`).join('')}${contact?`<li hidden><button type="button" data-contact-trigger aria-haspopup="dialog" aria-controls="contact-dialog">${pick(labels.contact)}</button></li>`:''}</ul>
         </div>`).join('')}
       </nav>
     </div>
-    <div class="footer-bottom"><span>© ${new Date().getFullYear()} <span lang="zh-CN">${esc(company.legalName)}</span></span><span>${t('内部评审版','Internal review')}</span></div>
+    <div class="footer-bottom"><span>© ${new Date().getFullYear()} <span lang="zh-CN">${esc(company.legalName)}</span></span></div>
   </div></footer>
-  <button type="button" class="advisor-trigger" data-open="advisor-dialog"${c.route ? '' : ' hidden'}>${icon('chat')}${t('联系顾问','Talk to an advisor')}</button>
-  <dialog id="advisor-dialog" class="advisor-dialog" aria-labelledby="advisor-title">
-    <div class="dialog-top"><h2 id="advisor-title">${t('联系顾问','Talk to an advisor')}</h2><button class="icon-button" type="button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
-    <p>${t('询价、样品、选型或技术合作。告诉我们您需要什么。','Request pricing, samples, selection guidance or technical collaboration.')}</p>
-    ${brand.email ? `<p><a class="text-link" href="mailto:${esc(brand.email)}">${esc(brand.email)}</a></p>\n    ` : ''}${c.button('contact',t('填写询盘','Prepare an enquiry'))}
+  <dialog id="contact-dialog" class="contact-dialog" aria-labelledby="contact-dialog-title">
+    <div class="contact-card-details">
+      <div class="dialog-top"><h2 id="contact-dialog-title">${t('联系我们','Contact us')}</h2><button class="icon-button" type="button" data-close autofocus aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
+      <dl class="contact-methods">
+        <div data-contact-phone hidden><dt>${t('联系电话','Phone')}</dt><dd><a class="contact-telephone"><bdi></bdi></a></dd></div>
+        <div data-contact-email hidden><dt>${t('电子邮箱','Email')}</dt><dd><a class="contact-email"><bdi></bdi></a></dd></div>
+      </dl>
+    </div>
+    <div class="contact-card-actions">
+      <a class="button button-solid contact-call" hidden>${icon('phone')}${t('拨打电话','Call now')}</a>
+      <a class="button button-outline contact-mail" hidden>${icon('mail')}${t('发送邮件','Send email')}</a>
+    </div>
   </dialog>
   <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-title">
     <div class="dialog-top"><h2 id="search-title">${t('全站搜索','Search the site')}</h2><button class="icon-button" type="button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
     <label for="site-search">${t('产品、材料、应用或栏目','Product, material, application or page')}</label>
-    <div class="search-field">${icon('search')}<input id="site-search" type="search" placeholder="${t('例如：保护膜、PP、工业制造','For example: protective film, PP, industrial')}" autofocus></div>
+    <div class="search-field">${icon('search')}<input id="site-search" type="search" placeholder="${t('搜索产品、材料或应用领域','Search products, materials or applications')}" autofocus></div>
     <p class="search-status" aria-live="polite"></p><ul class="site-search-results"></ul>
   </dialog>
   <script type="application/json" id="search-index">${json(searchData)}</script>`;
 }
 
 function crumbs(c, parents, name) {
-  return `<nav class="crumbs" aria-label="${c.t('当前位置','Breadcrumb')}"><a href="${c.link()}">${c.t('首页','Home')}</a>${parents.map(([id,title])=>`<span aria-hidden="true">/</span><a href="${c.link(id)}">${esc(c.pick(title))}</a>`).join('')}<span aria-hidden="true">/</span><span aria-current="page">${esc(name)}</span></nav>`;
+  return `<nav class="crumbs" aria-label="${c.t('当前位置','Breadcrumb')}"><a class="crumb-home" href="${c.link()}">${c.t('首页','Home')}</a>${parents.map(([id,title])=>`<span aria-hidden="true">/</span><a href="${c.link(id)}">${esc(c.pick(title))}</a>`).join('')}<span aria-hidden="true">/</span><span aria-current="page">${esc(name)}</span></nav>`;
 }
-function pageIntro(c, title, desc, {groups = [], code, compact = false, action = ''} = {}) {
-  const productCode=code?`<span class="intro-meta">${esc(code)}</span>`:'';
-  return `<section class="page-intro${compact?' page-intro--compact':''}"><div class="wrap">${crumbs(c,groups,title)}
-    <div class="intro-layout${action?' intro-layout--action':''}"><div><div class="intro-title"><h1>${esc(title)}</h1>${productCode}</div>${desc?`<p>${esc(desc)}</p>`:''}</div>${action}</div>
+function pageIntro(c, title, {groups = []} = {}) {
+  return `<section id="page-intro" class="page-intro"><div class="wrap">${crumbs(c,groups,title)}
+    <div class="intro-layout"><h1>${esc(title)}</h1></div>
   </div></section>`;
 }
 function sectionHead(title, desc = '', action = '') {
@@ -332,38 +375,20 @@ function articleTile(c, [id,d]) {
 function applicationTile(c, [id,d]) {
   return tile(c,{route:appLink(id),name:c.pick(d),intro:c.pick(d.slice(2,4))});
 }
-function enquiry(c, {
-  title = c.route ? c.t('聊聊您的项目','Tell us about your project') : c.t('联系我们','Contact us'),
-  description = c.t('提供产品用途、加工工艺或目标规格，方便我们了解您的需求。','Share your application, process or target specifications so we can understand your needs.'),
-  destination = 'contact',
-  action = c.t('联系顾问','Talk to an advisor'),
-} = {}) {
-  return `<section class="wrap enquiry-band" id="project-enquiry" aria-labelledby="project-enquiry-title">
-    <div><h2 id="project-enquiry-title">${esc(title)}</h2><p>${esc(description)}</p></div>
-    <a class="button button-solid" href="${esc(c.link(destination))}">${esc(action)}</a>
-  </section>`;
-}
-
 function home(c) {
-  const { t,pick,picture,button }=c;
+  const { t,pick,picture,button,textLink }=c;
   const slides = [
-    { title:[['从材料出发，','It starts with materials.'],['让制造更进一步。','Take manufacturing further.']],
-      tag:['高分子材料与塑料加工','Polymers & plastics processing'], text:['从塑料粒子与功能薄膜，到塑料制品与技术服务。','From polymer pellets and functional films to plastic parts and technical services.'],
-      image:'heroPellets', primary:['探索产品','Explore products'], url:'products', secondary:['按应用查找','Browse applications'], alternate:'applications' },
-    { title:[['从一层薄膜，','Start with a film.'],['守护产品表面。','Protect the surface.']],
-      tag:['保护膜与包装材料','Protective films & packaging'], text:['结合被贴表面、加工环境和保护周期，选择适合的薄膜与包装材料。','Find film and packaging materials based on substrate, processing and exposure time.'],
-      image:'heroFilm', primary:['浏览保护膜','Explore protective films'], url:'products/films', secondary:['查看相关应用','Explore applications'], alternate:'applications/electronics' },
-    { title:[['让工艺需求，','Turn process needs'],['落实为制造方案。','into production plans.']],
-      tag:['研发与制造','R&D & manufacturing'], text:['围绕材料、目标制品与产线条件，沟通加工工艺与试样验证需求。','Discuss processing and sample validation based on materials, the intended part and production conditions.'],
-      image:'heroProcess', primary:['了解研发与制造','Explore manufacturing'], url:'manufacturing', secondary:['咨询技术需求','Discuss your project'], alternate:'contact?type=technical' },
+    { route:'about', action:['了解聚美','About Polyfine'], title:[['从配方到制品，','From formulation to finished parts,'],['认识聚美。','get to know Polyfine.']],
+      tag:['高分子材料与塑料加工','Polymers & plastics processing'], text:['我们从事高分子材料研发与塑料加工，用实验验证材料性能。','We develop and process polymer materials and evaluate how they perform.'], image:'heroPellets' },
+    { route:'applications', action:['查看应用领域','Explore applications'], title:[['从制件用途出发，','Start with the part.'],['了解材料如何选用。','See how materials are selected.']],
+      tag:['材料应用','Material applications'], text:['从家电外壳、电气部件到中空玻璃暖边条，了解不同制件的选材关注点。','From appliance housings and electrical components to warm-edge spacers, explore what matters when selecting a material.'], image:'heroFilm' },
+    { route:'manufacturing', action:['查看研发与制造','Explore R&D and manufacturing'], title:[['让工艺需求，','Turn process needs'],['落实为制造方案。','into production plans.']],
+      tag:['研发与制造','R&D & manufacturing'], text:['从材料配方、试样准备到加工与性能检验，了解聚美的研发与制造工作。','See how Polyfine approaches formulation, sample preparation, processing and performance verification.'], image:'heroProcess' },
   ];
   const features = [
-    ['products',t('产品查找器','Product finder'),'exploreProducts'],
-    ['applications',t('应用领域','Applications'),'exploreApplications'],
-    ['manufacturing',t('研发与制造','R&D & manufacturing'),'exploreManufacturing'],
-    ['services',pick(servicesLabel),'exploreServices'],
-    ['about',t('关于我们','About us'),'exploreAbout'],
-    ['careers',t('招聘专栏','Careers'),'exploreCareers'],
+    [productionCatalog,t('在产产品','Current products'),'exploreProducts',t('PP 阻燃母粒、高分子粘结树脂和 HODA 母粒。','PP flame-retardant masterbatch, polymer adhesive resin and HODA masterbatch.')],
+    ['manufacturing',pick(labels.manufacturing),'exploreManufacturing',t('了解材料研发、加工工艺和实验室验证。','Explore materials development, processing and laboratory validation.')],
+    ['applications',pick(labels.applications),'exploreApplications',t('从具体零部件和使用条件了解材料应用。','Explore applications through individual parts and their operating conditions.')],
   ];
   return `<section class="hero" aria-label="${t('首页主题轮播','Homepage highlights')}" aria-roledescription="${t('轮播','carousel')}">
     ${slides.map((slide,i)=>`<article id="hero-slide-${i+1}" class="hero-slide${i===0?' is-active':''}"${i?' inert':''}>
@@ -372,7 +397,7 @@ function home(c) {
         <p class="hero-tag">${pick(slide.tag)}</p>
         <${i===0?'h1':'h2'}>${pick(slide.title[0])}<br><em>${pick(slide.title[1])}</em></${i===0?'h1':'h2'}>
         <p class="hero-lead">${pick(slide.text)}</p>
-        <div class="actions">${button(slide.url,pick(slide.primary),'blush')}${button(slide.alternate,pick(slide.secondary),'ghost')}</div>
+        <div class="actions">${button(slide.route,pick(slide.action),'blush')}</div>
       </div></div>
     </article>`).join('')}
     <div class="hero-nav">
@@ -386,11 +411,17 @@ function home(c) {
       <a href="#product-finder" class="hero-scroll" aria-label="${t('向下浏览','Scroll down')}">${icon('arrowdown')}</a>
     </div>
   </section>
-  <section class="wrap home-explore" id="product-finder" aria-labelledby="home-explore-title">
-    <h2 id="home-explore-title">${t(`探索${brand.zh}`,`Explore ${brand.en}`)}</h2>
-    <div class="tiles three">${features.map(([route,name,image])=>tile(c,{route,name,image})).join('')}</div>
+  <section class="wrap block home-explore" id="product-finder" aria-labelledby="home-explore-title">
+    <h2 id="home-explore-title">${t('走进聚美','Discover Polyfine')}</h2>
+    <div class="tiles three">${features.map(([route,name,image,intro])=>tile(c,{route,name,image,intro})).join('')}</div>
   </section>
-  ${enquiry(c)}`;
+  <section class="wrap block home-explore home-careers" id="join-polyfine" aria-labelledby="home-careers-title">
+    <header class="section-head">
+      <h2 id="home-careers-title">${t('加入聚美','Join Polyfine')}</h2>
+      ${textLink('careers#roles',t('查看全部岗位方向','Explore all career paths'))}
+    </header>
+    <div class="tiles three">${pairs(careerAreas).map(([id,area])=>tile(c,{route:careerPath(id),name:pick(area.name),intro:pick(area.description)})).join('')}</div>
+  </section>`;
 }
 
 function optionList(c, collection, {searchable = false} = {}) {
@@ -399,39 +430,88 @@ function optionList(c, collection, {searchable = false} = {}) {
     return `<option value="${key}"${searchLabels}>${c.pick(value)}</option>`;
   }).join('');
 }
+function productShowcase(c) {
+  const {pick,picture,t,textLink}=c;
+  return `<div class="product-showcase">
+    ${pageIntro(c,pick(titles.products))}
+    <div class="wrap product-finder-entry" id="material-selection">${textLink(selectionCatalog,pick(selectionCatalogTitle))}</div>
+    <section class="wrap block showcase-production" id="production-products">
+      ${sectionHead(t('在产产品','Current production'))}
+      <div class="showcase-product-grid">
+        ${productionProducts.map(product=>{
+          const name=pick(product.name);
+          return `<details class="showcase-product" name="showcase-products">
+            <summary aria-labelledby="showcase-${product.id} showcase-action-${product.id}">
+              <h3 class="showcase-product-summary" aria-labelledby="showcase-${product.id}">
+                <span class="showcase-product-photo">${picture(product.photos.packaging,'','width="1086" height="1448" loading="lazy"')}</span>
+                <span class="showcase-product-copy">
+                  <span class="showcase-product-name" id="showcase-${product.id}">${esc(name)}</span>
+                  <span class="showcase-product-intro">${esc(pick(product.intro))}</span>
+                  <span class="showcase-product-action text-link" id="showcase-action-${product.id}">${t('产品信息与照片','Product information and photos')}${icon('down')}</span>
+                </span>
+              </h3>
+            </summary>
+            <div class="showcase-product-details">
+              <div class="showcase-product-facts"><h4>${t('产品用途与信息','Product use and specifications')}</h4>
+              <p>${esc(pick(product.purpose))}</p>
+              ${productionSpecs(c,product)}</div>
+              <div class="showcase-product-gallery"><h4>${t('颗粒与生产现场','Pellets and production')}</h4>
+              ${productionGallery(c,product)}</div>
+              ${textLink(productLink(product.id),t('查看完整产品详情','View full product details'))}
+            </div>
+          </details>`;
+        }).join('')}
+      </div>
+    </section>
+    <section class="wrap block" aria-labelledby="product-research-title">
+      <div class="enquiry-band product-research-band">
+        <div>
+          <h2 id="product-research-title">${t('产品背后的研发与验证','Research and validation behind our products')}</h2>
+          <p>${t('从 PP 阻燃母粒出发，了解材料选型和试样验证。','Explore material selection and specimen evaluation through PP flame-retardant masterbatch.')}</p>
+        </div>
+        <div class="actions">
+          ${textLink('manufacturing#flame-retardant-materials',pick(capabilities['flame-retardant-materials']))}
+          ${textLink(`${researchRoute}#research-projects`,pick(researchProjectsTitle))}
+          ${textLink(laboratoryRoute,pick(laboratoryTitle))}
+        </div>
+      </div>
+    </section>
+  </div>`;
+}
+
 function catalog(c, category) {
   const { t,pick,link,textLink }=c;
   const current = categories[category];
+  const fullResults = c.route === selectionResultsRoute;
+  const previewLimit = c.route === selectionCatalog ? 6 : 0;
   const catalogItems=catalogProducts.filter(p=>!category||p.category===category);
-  const groups = [
-    {id:'production-products', title:t('现生产产品','Current production'), layout:'production-list', items:catalogItems.filter(p=>p.photos)},
-    {id:'material-selection', title:t('材料选型','Material selection'), layout:'selection-list', items:catalogItems.filter(p=>!p.photos)},
-  ].filter(group=>group.items.length);
-  const showGroupTitles = groups.length > 1;
-  const resultTitle = groups.length === 1 ? groups[0].title : t('产品与选型','Products & material selection');
-  const rowHeading = showGroupTitles ? 'h4' : 'h3';
-  const renderRow = (p) => {
+  const inProduction = fullResults ? [] : catalogItems.filter(p=>p.photos);
+  const selections = catalogItems.filter(p=>!p.photos);
+  const shortened = previewLimit > 0 && selections.length > previewLimit;
+  const resultCount = shortened
+    ? t(`显示 ${previewLimit} 项，共 ${selections.length} 项`, `Showing ${previewLimit} of ${selections.length}`)
+    : t(`${selections.length} 项`,`${selections.length} options`);
+  const renderRow = (p, index) => {
     const production=Boolean(p.photos);
     const route=productLink(p.id);
     const href=link(route);
-    const selectionFacts = production ? [] : [
-      [t('基材','Substrate'),pick(materials[p.material])],
-      [t('性能方向','Performance focus'),pick(properties[p.property])],
-      [t('应用领域','Applications'),p.use.map(id=>pick(applications[id])).join(' · ')],
-    ].filter(([,value])=>value);
     const keywords=[...p.name,p.code,...(materials[p.material]||[]),...categories[p.category].slice(0,2),
       ...(properties[p.property]||[]),...(p.use||[]).flatMap(id=>applications[id].slice(0,2)),...(production?contentStatus.production:[])];
-    return `<article class="product-row${production?' product-row-production':''}" data-product="${p.id}" data-q="${esc(keywords.join(' '))}" data-family="${categoryFamily[p.category]}" data-material="${p.material||''}" data-use="${p.use?.join(' ')||''}" data-process="${p.process||''}" data-property="${p.property||''}" data-adhesion="${p.adhesion||''}" data-featured="${p.featured?'1':''}">${production?`
-                <a href="${href}" class="product-thumb production-pack" tabindex="-1" aria-hidden="true">${c.picture(p.photos.packaging)}</a>`:''}
-                <div class="product-row-copy">
-                  <${rowHeading}><a href="${href}">${esc(pick(p.name))}</a></${rowHeading}>${production?'':`
-                  <dl class="selection-facts">${selectionFacts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
-                  <p>${esc(pick(p.intro))}</p>`}
-                  <div class="product-row-actions">${textLink(route,t('查看详情','View details'))}${production?'':`<label class="check-label"><input type="checkbox" data-compare="${p.id}" aria-label="${t('对比','Compare')} ${pick(p.name)}"> ${t('加入对比','Add to comparison')}</label>`}</div>
+    const filterData = `data-product="${p.id}" data-q="${esc(keywords.join(' '))}" data-family="${categoryFamily[p.category]}" data-material="${p.material||''}" data-use="${p.use?.join(' ')||''}" data-process="${p.process||''}" data-property="${p.property||''}" data-adhesion="${p.adhesion||''}" data-featured="${p.featured?'1':''}"`;
+    if (production) return `<li class="product-row" ${filterData}>${textLink(route,esc(pick(p.name)))}</li>`;
+    const selectionFacts = [
+      [t('基材','Substrate'),pick(materials[p.material])],
+      [t('性能方向','Performance focus'),pick(properties[p.property])],
+    ].filter(([,value])=>value);
+    return `<article class="product-row" ${filterData}${previewLimit && index >= previewLimit ? ' hidden' : ''}>
+                <div class="selection-row-copy">
+                  <h3><a href="${href}">${esc(pick(p.name))}${icon('right')}</a></h3>
+                  ${selectionFacts.length ? `<dl class="selection-facts">${selectionFacts.map(([label,value])=>`<div><dt class="sr-only">${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}
                 </div>
+                <label class="check-label"><input type="checkbox" data-compare="${p.id}" aria-label="${t('对比','Compare')} ${esc(pick(p.name))}"> ${t('对比','Compare')}</label>
               </article>`;
   };
-  const summary = catalogItems.filter(p=>!p.photos).map(({id,name,code,material,category,process,use,property,adhesion:adhesionId})=>({
+  const summary = selections.map(({id,name,code,material,category,process,use,property,adhesion:adhesionId})=>({
     id, name:pick(name), code, category:pick(categories[category]), material:pick(materials[material]), process:pick(processes[process]),
     use:use.map(i=>pick(applications[i])).join(' · '), property:pick(properties[property]), adhesion:pick(adhesion[adhesionId]),
     href:link(productLink(id)),
@@ -442,50 +522,65 @@ function catalog(c, category) {
               <select id="catalog-filter-${key}" name="${key}"><option value="">${t('不限','Any')}</option>${optionList(c,collection,{searchable:true})}</select>
             </div>` : '';
   const moreFilters = [
+    dropdown('family',t('业务方向','Business area'),families,!category),
     dropdown('process',t('加工方式','Processing method'),processes,category!=='films'),
     dropdown('property',t('性能方向','Property'),properties,!['films','feedstock'].includes(category)),
     dropdown('adhesion',t('粘性','Adhesion'),adhesion,category==='films'||!category),
+    `<label class="check-label"><input name="featured" type="checkbox" value="1"> ${t('仅显示精选条目','Featured entries only')}</label>`,
   ].join('');
-  return `${pageIntro(c,current?pick(current):pick(titles.products),current?pick(current.slice(2,4)):pick(descriptions.products),{
-    groups:current?[['products',labels.products]]:[],
+  return `${pageIntro(c,current?pick(current):pick(fullResults ? selectionResultsTitle : selectionCatalogTitle),{
+    groups:[['products',labels.products]],
   })}
     <div class="wrap block catalog">
-      <nav class="category-links" aria-label="${t('产品分类','Product categories')}"><a href="${link('products')}" ${category?'':'aria-current="page"'}>${t('全部产品','All products')}</a>
-        ${pairs(categories).map(([id,d])=>`<a href="${link('products/'+id)}" ${category===id?'aria-current="page"':''}>${pick(d)}</a>`).join('')}</nav>
-      <div class="catalog-layout">
-        <aside class="filters"><div class="filter-head"><h2>${t('筛选产品','Filter products')}</h2><button type="reset" form="product-filters">${t('重置','Reset')}</button></div>
-          <form id="product-filters" role="search">
+      <form id="product-filters" role="search" aria-label="${pick(selectionCatalogTitle)}">
+        <h2 class="catalog-filter-title">${t('筛选条目','Filter entries')}</h2>
+        <div class="catalog-primary-filters">
             <div class="filter-keyword">
               <label for="catalog-keyword">${t('关键词','Keyword')}</label>
               <div class="search-field">${icon('search')}<input id="catalog-keyword" name="q" type="search" placeholder="${t('名称、材料或编号','Name, material or code')}">
                 <button type="button" class="catalog-field-clear" aria-label="${t('清除关键词','Clear keyword')}" hidden>${icon('close')}</button>
               </div>
             </div>${[
-              dropdown('family',t('业务方向','Business area'),families,!category),
               dropdown('material',t('材料 / 基材','Material / substrate'),materials),
               dropdown('use',t('应用领域','Application'),applications),
             ].join('')}
-            ${moreFilters?`<details class="more-filters"><summary>${t('更多筛选','More filters')}${icon('down')}</summary><div>${moreFilters}</div></details>`:''}
-            <label class="check-label"><input name="featured" type="checkbox" value="1"> ${t('仅显示精选条目','Featured entries only')}</label>
-          </form>
-        </aside>
-        <section class="result-list" aria-labelledby="results-title">
-          <div class="result-head"><div><h2 id="results-title" tabindex="-1">${resultTitle}</h2><p data-result-count aria-live="polite">${t(`共 ${catalogItems.length} 个条目`,`${catalogItems.length} entries`)}</p></div>
-          <button type="button" class="button button-outline compare-open" data-open="compare-dialog" disabled>${t('对比选型','Compare selections')} <span data-compare-count>0</span></button></div>
-          <ul class="active-filters" data-active-filters aria-label="${t('已选筛选条件','Active filters')}" hidden></ul>
-          <div class="product-list">${groups.map(({id,title,layout,items})=>`
-            <section class="catalogue-group" id="${id}" aria-labelledby="${showGroupTitles?id+'-title':'results-title'}">${showGroupTitles?`
-              <h3 id="${id}-title">${title}</h3>`:''}
-              <div class="${layout}">${items.map(renderRow).join('\n              ')}</div>
-            </section>`).join('')}</div>
-          <div class="empty-state" data-no-products hidden><h3>${t('没有符合条件的条目','No matching entries')}</h3><button type="reset" form="product-filters" class="button button-outline">${t('清除筛选','Clear filters')}</button></div>
+        </div>
+        <details class="more-filters">
+          <summary>${t('更多筛选','More filters')}${icon('down')}</summary>
+          <div class="catalog-advanced-filters">
+            <div class="catalog-refinements">${moreFilters}</div>
+            <nav class="category-links" aria-label="${t('条目分类','Catalogue categories')}"><a href="${link(fullResults ? selectionResultsRoute : selectionCatalog)}" ${category?'':'aria-current="page"'}>${t('全部条目','All entries')}</a>
+              ${pairs(categories).map(([id,d])=>`<a href="${link('products/'+id)}" ${category===id?'aria-current="page"':''}>${pick(d)}</a>`).join('')}
+            </nav>
+          </div>
+        </details>
+        <div class="catalog-filter-summary" data-filter-summary hidden>
+          <ul class="active-filters" data-active-filters aria-label="${t('已选筛选条件','Active filters')}"></ul>
+          <button type="reset" class="catalog-reset">${t('重置筛选','Reset filters')}</button>
+        </div>
+      </form>
+      <div class="product-list">${inProduction.length ? `
+        <section class="catalog-production" id="production-products" aria-labelledby="production-products-title">
+          <h2 id="production-products-title">${t('在产产品','Current production')}</h2>
+          <ul class="production-list">${inProduction.map(renderRow).join('\n            ')}</ul>
+        </section>` : ''}
+        <section class="result-list" id="material-selection" aria-labelledby="results-title"${previewLimit ? ` data-preview-limit="${previewLimit}"` : ''}>
+          <div class="result-head">
+            <div><h2 id="results-title" tabindex="-1">${pick(selectionGuideTitle)}</h2><p data-result-count aria-live="polite">${resultCount}</p></div>
+            <div class="catalog-result-actions">${previewLimit ? `
+              <a class="catalog-results-link" data-results-link href="${link(selectionResultsRoute)}"${shortened ? '' : ' hidden'}>${t('查看全部选型','View all options')}</a>` : ''}${fullResults ? `
+              <a class="catalog-results-link" data-results-link href="${link(selectionCatalog)}">${t('返回查找器','Back to finder')}</a>` : ''}
+              <button type="button" class="button button-outline compare-open" data-open="compare-dialog" disabled>${t('对比选型','Compare selections')} <span data-compare-count hidden>0</span></button>
+            </div>
+          </div>
           <p class="muted" data-compare-status aria-live="polite"></p>
+          <div class="selection-list">${selections.map(renderRow).join('\n            ')}</div>
+          <div class="empty-state" data-no-products hidden><h3>${t('没有符合条件的选型条目','No matching material options')}</h3><button type="reset" form="product-filters" class="button button-outline">${t('清除筛选','Clear filters')}</button></div>
         </section>
       </div>
     </div>${current?`
     <section class="wrap block related">${sectionHead(t('相关应用','Related applications'))}<div class="tiles three">${[...new Set(catalogItems.flatMap(p=>p.use||[]))].slice(0,3).map((id)=>applicationTile(c,[id,applications[id]])).join('')}</div></section>`:''}
-    ${enquiry(c)}
-    <dialog id="compare-dialog" class="compare-dialog" aria-labelledby="compare-title"><div class="dialog-top"><h2 id="compare-title">${t('选型示例对比','Compare selection examples')}</h2><button type="button" class="icon-button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
+    <dialog id="compare-dialog" class="compare-dialog" aria-labelledby="compare-title"><div class="dialog-top"><h2 id="compare-title">${t('材料选型对比','Compare material options')}</h2><button type="button" class="icon-button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
       <p>${t('实际供货及参数以正式资料为准。','Refer to approved documents for availability and specifications.')}</p>
       <div class="table-scroll" tabindex="0" aria-label="${t('产品对比表','Product comparison table')}"><table><thead></thead><tbody></tbody></table></div>
     </dialog>
@@ -505,32 +600,67 @@ function catalog(c, category) {
     <script type="application/json" id="catalog-data">${json(summary)}</script>`;
 }
 
-function productionDetail(c,product) {
-  const {t,pick,button,picture,textLink}=c;
+function disclosureHeading(tag, title, targetId, headingId = '') {
+  const label = esc(title);
+  return `<${tag}${headingId ? ` id="${headingId}"` : ''} class="disclosure-heading"><span>${label}</span><button class="disclosure-toggle" type="button" aria-controls="${targetId}" aria-expanded="false" hidden><span>${label}</span>${icon('down')}</button></${tag}>`;
+}
+
+function productionSpecs(c,product) {
+  return `<dl class="spec-list">${product.details.filter(([,value])=>value).map(([key,value])=>`<div><dt>${esc(c.pick(key))}</dt><dd>${esc(c.pick(value))}</dd></div>`).join('')}</dl>`;
+}
+function productionGallery(c,product) {
+  const {t,pick,picture}=c;
   const name=pick(product.name);
   const information=[
     {photo:product.photos.pellets,label:t('颗粒外观','Pellet close-up'),cropLeft:product.cropPelletsLeft},
     {photo:product.photos.line,label:t('生产出料现场','Discharge during production')},
   ];
-  return `${pageIntro(c,name,'',{
-    groups:[['products',labels.products],[`products/${product.category}`,categories[product.category].slice(0,2)]],
-    code:product.code, compact:true, action:button(`contact?product=${product.id}&type=pricing`,t('询价与样品','Pricing and samples')),
+  return `<div class="tiles production-gallery">${information.map(({photo,label,cropLeft})=>`<figure>
+      <div class="production-photo${cropLeft?' production-photo-crop-left':''}">${picture(photo,esc(`${name} · ${label}`))}</div><figcaption>${label}</figcaption>
+    </figure>`).join('')}</div>`;
+}
+function productionDetail(c,product) {
+  const {t,pick,picture,textLink,button}=c;
+  const name=pick(product.name);
+  const purposeTitle=t('产品用途','Product use');
+  const productionTitle=t('生产过程','Production process');
+  const researchTitle=t('研发与验证','Research & validation');
+  const {summary,tests,link:[researchPath,researchLink]}=product.research;
+  return `${pageIntro(c,name,{
+    groups:[['products',labels.products]],
   })}
-  ${detailSectionNav(c,[['specs',t('产品信息','Product information')],['production-gallery',t('颗粒与生产','Pellets & production')],['project-enquiry',t('项目咨询','Project enquiry')]])}
-  <section class="wrap block detail-grid" id="specs">
+  ${detailSectionNav(c,[['specs',purposeTitle],['production-gallery',productionTitle],['product-research',researchTitle]])}
+  <section class="wrap block production-overview" id="specs" aria-labelledby="production-purpose-title">
     <div>
-      ${sectionHead(t('产品信息','Product information'))}
-      <dl class="spec-list">${product.details.filter(([,value])=>value).map(([key,value])=>`<div><dt>${pick(key)}</dt><dd>${pick(value)}</dd></div>`).join('')}</dl>
-      <div class="actions">${textLink(`contact?product=${product.id}&type=technical`,t('咨询技术资料','Ask for technical documentation'))}</div>
+      <h2 id="production-purpose-title">${purposeTitle}</h2>
+      <p class="production-detail-copy">${esc(pick(product.purpose))}</p>
+      ${productionSpecs(c,product)}
     </div>
     <figure class="production-pack">${picture(product.photos.packaging,t(`${name}包装`,`${name} packaging`),'width="1086" height="1448" loading="lazy"')}</figure>
   </section>
-  <section class="wrap block" id="production-gallery">
-    ${sectionHead(t('颗粒外观与生产现场','Pellet appearance and production'),'',textLink(productionCatalog,t('返回塑料粒子','Back to plastic pellets')))}
-    <div class="tiles production-gallery">${information.map(({photo,label,cropLeft})=>`<figure>
-      <div class="production-photo${cropLeft?' production-photo-crop-left':''}">${picture(photo,`${name} · ${label}`)}</div><figcaption>${label}</figcaption>
-    </figure>`).join('')}</div>
-  </section>${enquiry(c)}`;
+  <section class="wrap block" id="production-gallery" aria-labelledby="production-process-title">
+    <header class="section-head">
+      <div><h2 id="production-process-title">${productionTitle}</h2>
+      <p class="production-detail-copy">${esc(pick(product.production))}</p></div>
+    </header>
+    ${productionGallery(c,product)}
+  </section>
+  <section class="wrap block production-research" id="product-research" aria-labelledby="production-research-title">
+    <header class="section-head">
+      <div><h2 id="production-research-title">${researchTitle}</h2>
+      <p class="production-detail-copy">${esc(pick(summary))}</p></div>
+    </header>${tests?`\n    ${validationLinks(c,tests.map(key=>[key]))}`:''}
+    <div class="production-detail-links">
+      ${textLink(researchPath,pick(researchLink))}
+      ${textLink(productionCatalog,t('返回产品展示','Back to the product showcase'))}
+    </div>
+  </section>
+  <section class="wrap enquiry-band" aria-labelledby="product-careers-title">
+    <h2 id="product-careers-title">${t('相关岗位方向','Related career paths')}</h2>
+    <div class="actions">
+      ${['research','production'].map(id=>button(`careers#career-${id}`,pick(careerAreas[id].name),'outline')).join('')}
+    </div>
+  </section>`;
 }
 
 function productDetail(c,p) {
@@ -545,217 +675,527 @@ function productDetail(c,p) {
     [t('加工方式','Processing method'),pick(processes[p.process])], [t('性能方向','Selection property'),pick(properties[p.property])],
     [t('粘性方向','Adhesion'),pick(adhesion[p.adhesion])],
   ].filter(([, value])=>value);
-  return `${pageIntro(c,pick(p.name),pick(p.intro),{
+  return `${pageIntro(c,pick(p.name),{
     groups:[['products',labels.products],[`products/${p.category}`,category.slice(0,2)]],
-    compact:true, action:button(`contact?product=${p.id}&type=pricing`,t('按此方向咨询','Enquire about this use')),
   })}
-  ${detailSectionNav(c,[['specs',t('选型信息','Selection criteria')],...(tests.length?[['selection-validation',t('验证项目','Validation tests')]]:[]),['related-selections',t('相关选型','Related options')],['project-enquiry',t('项目咨询','Project enquiry')]])}
+  ${detailSectionNav(c,[['specs',t('选型信息','Selection criteria')],...(tests.length?[['selection-validation',t('验证项目','Validation methods')]]:[]),['related-selections',t('相关选型','Related options')]])}
   <div class="wrap block detail-grid" id="specs">
     <section><h2>${t('选型与技术信息','Selection & technical information')}</h2>
+      <p class="detail-summary">${esc(pick(p.intro))}</p>
       <dl class="spec-list">${characteristics.map(([key,value])=>`<div><dt>${key}</dt><dd>${value}</dd></div>`).join('')}</dl>
-      <h3>${t('需要确认的技术参数','Parameters to confirm')}</h3><ul class="checklist">${p.specs.map(item=>`<li>${pick(item)}</li>`).join('')}</ul>
+      <div data-disclosure="mobile">
+        ${disclosureHeading('h3',t('需要确认的技术参数','Parameters to confirm'),'selection-parameters')}
+        <ul class="checklist" id="selection-parameters">${p.specs.map(item=>`<li>${pick(item)}</li>`).join('')}</ul>
+      </div>
       <div class="notice">${t('牌号、技术参数及供货以正式资料为准。','Refer to approved documents for grades, specifications and availability.')}</div>
-      ${textLink(`contact?product=${p.id}&type=technical`,t('咨询技术资料','Ask for technical documentation'))}
     </section>
     <aside class="related-aside"><h2>${t('典型应用方向','Relevant applications')}</h2>${p.use.map(id=>textLink(appLink(id),pick(applications[id]))).join('')}${currentProduct?textLink(productLink(currentProduct.id),t(`查看在产产品：${pick(currentProduct.name)}`,`View current product: ${pick(currentProduct.name)}`)):''}</aside>
   </div>${tests.length?`
-  <section class="wrap block validation-section" id="selection-validation">${sectionHead(t('验证项目','Validation tests'))}${validationLinks(c,tests.map(key=>[key]))}</section>`:''}
+  <section class="wrap block validation-section" id="selection-validation">${sectionHead(t('验证项目','Validation methods'))}${validationLinks(c,tests.map(key=>[key]))}</section>`:''}
   <section class="wrap block related" id="related-selections">${sectionHead(t('相关材料选型','Related material options'),'',textLink(`products/${p.category}`,t('返回分类','Back to category')))}<div class="tiles three">
     ${related.map(item=>tile(c,{route:productLink(item.id),name:pick(item.name),intro:pick(item.intro)})).join('')}</div>
-  </section>${enquiry(c)}`;
+  </section>`;
 }
 
-function applicationsPage(c) {
-  const {pick}=c;
-  return `${pageIntro(c,pick(titles.applications),pick(descriptions.applications),{compact:true})}
-    <div class="wrap block application-grid">
-      ${pairs(applications).map(([id,d])=>`<article id="${id}">${tile(c,{
-        route:appLink(id), name:esc(pick(d)), intro:esc(pick(d.slice(2,4))), image:applicationImages[id], heading:'h2',
-      })}</article>`).join('\n      ')}
-    </div>${enquiry(c)}`;
+function applicationLandingPage(c) {
+  const {t,pick,link,picture}=c;
+  const industrial = c.route === industrialSupportRoute;
+  const ids = industrial ? industrialApplicationIds : applicationOverviewIds;
+  const title = industrial ? industrialSupportTitle : applicationOverviewTitle;
+  const peerRoute = industrial ? 'applications' : industrialSupportRoute;
+  const peerTitle = industrial ? applicationOverviewTitle : industrialSupportTitle;
+  return `<div class="application-landing">
+    ${pageIntro(c,pick(title))}
+    <div class="wrap block application-landing-content">
+      <div class="application-peer-nav"><a class="application-peer-link" href="${esc(link(peerRoute))}">${esc(pick(peerTitle))}</a></div>
+      <div class="application-landing-grid">
+        ${ids.map(id=>`<section class="application-landing-item" id="${id}" aria-labelledby="application-${id}-title">
+          <a class="application-landing-link" href="${esc(link(appLink(id)))}">
+            <figure class="application-landing-image">${picture(applicationImages[id],'','width="960" height="600" loading="lazy" decoding="async"')}</figure>
+            <h2 id="application-${id}-title">${esc(pick(applications[id]))}</h2>
+          </a>
+          <div class="application-landing-copy">
+            <p class="application-landing-uses">${esc(applicationParts[id].map(pick).join(t('、',' · ')))}</p>
+            <p>${esc(pick(industrialApplicationNotes[id] ?? applications[id].slice(2,4)))}</p>
+          </div>
+        </section>`).join('\n        ')}
+      </div>
+      ${relatedCareerLink(c,'sales')}
+    </div>
+  </div>`;
 }
 function applicationDetail(c,id,d) {
   const {t,pick,textLink}=c;
   const related=products.filter(p=>p.use.includes(id)).sort((a,b)=>Number(!!b.featured)-Number(!!a.featured)).slice(0,3);
   const currentProducts=productionProducts.filter(p=>p.use?.includes(id));
   const relatedArticle=pairs(articles).find(([,article])=>article[9]===id);
-  return `${pageIntro(c,pick(d),pick(d.slice(2,4)),{groups:[['applications',labels.applications]],compact:true})}
-    ${detailSectionNav(c,[['application-overview',t('应用部位','Typical parts')],['application-validation',t('验证项目','Validation tests')],['application-selection',t('材料选型','Material selection')],['project-enquiry',t('项目咨询','Project enquiry')]])}
+  const group=Object.hasOwn(industrialApplicationNotes,id)
+    ? [industrialSupportRoute,industrialSupportTitle] : ['applications',applicationOverviewTitle];
+  return `${pageIntro(c,pick(d),{groups:[group]})}
+    ${detailSectionNav(c,[['application-overview',t('应用部位','Typical parts')],['application-validation',t('验证项目','Validation methods')],['application-selection',t('材料选型','Material selection')]])}
     <div class="wrap block application-overview" id="application-overview">
       <figure class="application-detail-photo">${c.picture(applicationDetailImage(id),pick(applicationDetailPhotoAlt[id]),'width="960" height="600"')}</figure>
       <div class="application-overview-copy">
-        <section><h2>${t('应用部位','Typical parts and uses')}</h2><ul class="checklist">${applicationParts[id].map(item=>`<li>${esc(pick(item))}</li>`).join('')}</ul></section>
-        <section><h2>${t('选型与验证要点','Selection and validation criteria')}</h2><ul class="checklist">${d[c.lang==='en'?6:5].map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>
+        <p>${esc(pick(d.slice(2,4)))}</p>
+        <section data-disclosure="mobile">
+          ${disclosureHeading('h2',t('应用部位','Typical parts and uses'),'application-parts')}
+          <ul class="checklist" id="application-parts">${applicationParts[id].map(item=>`<li>${esc(pick(item))}</li>`).join('')}</ul>
+        </section>
+        <section data-disclosure="mobile">
+          ${disclosureHeading('h2',t('选型与验证要点','Selection and validation criteria'),'application-criteria')}
+          <ul class="checklist" id="application-criteria">${d[c.lang==='en'?6:5].map(item=>`<li>${esc(item)}</li>`).join('')}</ul>
+        </section>
       </div>
     </div>
-    <section class="wrap block validation-section" id="application-validation">${sectionHead(t('验证项目','Validation tests'))}${validationLinks(c,applicationValidation[id])}</section>
-    <section class="wrap block related" id="application-selection">${sectionHead(t('相关材料选型','Related material options'),'',textLink(`products?use=${id}`,t('查看全部相关选型','View all material options for this application')))}<div class="tiles three">${related.map(p=>tile(c,{route:productLink(p.id),name:pick(p.name),intro:pick(p.intro)})).join('')}</div></section>${currentProducts.length?`
+    <section class="wrap block validation-section" id="application-validation">${sectionHead(t('验证项目','Validation methods'))}${validationLinks(c,applicationValidation[id])}</section>
+    <section class="wrap block related" id="application-selection">${sectionHead(t('相关材料选型','Related material options'),'',textLink(`${selectionCatalog}?use=${id}`,t('查看全部相关选型','View all material options for this application')))}<div class="tiles three">${related.map(p=>tile(c,{route:productLink(p.id),name:pick(p.name),intro:pick(p.intro)})).join('')}</div></section>${currentProducts.length?`
     <section class="wrap block inline-story">${t('相关在产产品','Related current products')} ${currentProducts.map(p=>textLink(productLink(p.id),pick(p.name))).join('')}</section>`:''}
-    ${relatedArticle?`<section class="wrap block inline-story">${c.t('延伸阅读','Further reading')} ${c.textLink(`insights/${relatedArticle[0]}`,c.pick(relatedArticle[1].slice(2,4)))}</section>`:''}
-    ${enquiry(c,{
-      title:c.t('讨论您的应用需求','Discuss your application'),
-      destination:`contact?use=${id}&type=technical`,
-      action:c.t('发起咨询','Prepare an enquiry'),
-    })}`;
+    ${relatedArticle?`<section class="wrap block inline-story">${c.t('延伸阅读','Further reading')} ${c.textLink(`insights/${relatedArticle[0]}`,c.pick(relatedArticle[1].slice(2,4)))}</section>`:''}`;
 }
 
-function manufacturingPage(c) {
+function relatedCareerLink(c, area) {
+  return `<div class="related-career-link">
+    <span>${c.t('相关岗位方向','Related career paths')}</span>
+    ${c.textLink(`careers#career-${area}`,c.pick(careerAreas[area].name))}
+  </div>`;
+}
+
+function researchProjects(c) {
+  const {t,pick,textLink}=c;
+  return `<details class="manufacturing-resource" name="manufacturing-resources">
+    ${researchResourceSummary('research-projects',pick(researchProjectsTitle),t('材料改性、功能材料与试验分析','Polymer modification, functional materials, trials and analysis'))}
+    <div class="manufacturing-resource-content research-project-content">
+      <div class="research-project-grid">
+        ${researchProjectGroups.map(({title,topics},index)=>`<article class="research-project" id="research-project-${index + 1}">
+          <h4>${esc(pick(title))}</h4>
+          <p>${esc(topics.map(pick).join(t('、', ', ')))}</p>
+        </article>`).join('')}
+      </div>
+      <section class="research-test-methods" aria-labelledby="research-methods-title">
+        <h4 id="research-methods-title">${t('试验与分析方向','Trials & analysis')}</h4>
+        <dl>
+          ${researchTestMethods.map(([method,focus],index)=>`<div id="research-method-${index + 1}">
+            <dt>${esc(pick(method))}</dt>
+            <dd>${esc(pick(focus))}</dd>
+          </div>`).join('')}
+        </dl>
+      </section>
+      ${textLink('#public-patents',pick(publicPatentsTitle))}
+    </div>
+  </details>`;
+}
+
+function researchResourceSummary(id,title,description) {
+  return `<summary id="${id}" aria-labelledby="${id}-title">
+    <h3 class="manufacturing-resource-summary">
+      <span class="manufacturing-resource-title" id="${id}-title">${esc(title)}</span>
+      <span class="manufacturing-resource-description">${esc(description)}</span>
+      <span class="manufacturing-resource-arrow">${icon('down')}</span>
+    </h3>
+  </summary>`;
+}
+
+function publicPatents(c) {
+  const {t,pick,lang}=c;
+  const patentUrl = (number) => `https://patents.google.com/patent/${number}/${lang}`;
+  return `<details class="manufacturing-resource" name="manufacturing-resources">
+    ${researchResourceSummary('public-patents',pick(publicPatentsTitle),t('发明申请、实用新型与专利转让','Invention applications, utility models and patent transfers'))}
+    <div class="manufacturing-resource-content">
+    <div class="patent-register">
+      ${publicPatentGroups.map(({title,dateLabel,records,open})=>`<details class="patent-group" name="manufacturing-patent-groups"${open?' open':''}>
+        <summary><span>${esc(pick(title))}<small>${t(`${records.length} 项`,`${records.length} records`)}</small></span>${icon('down')}</summary>
+        <ul class="patent-list" role="list">
+          ${records.map(([number,date,name,transferRecord])=>`<li class="patent-entry">
+            <a class="patent-document" href="${esc(patentUrl(number))}" target="_blank" rel="noopener">
+              <div>
+                <h4 class="patent-title">${esc(pick(name))}</h4>
+                <span class="patent-meta"><span>${number}</span><span>${esc(pick(dateLabel))} <time datetime="${date}">${date}</time></span></span>
+              </div>
+              ${icon('diagonal')}
+            </a>${transferRecord?`<a class="patent-transfer-link" href="${esc(patentUrl(transferRecord))}" target="_blank" rel="noopener" aria-label="${t('查阅转让记录','View transfer record')} ${number}">${t('转让记录','Transfer record')}${icon('diagonal')}</a>`:''}
+          </li>`).join('')}
+        </ul>
+      </details>`).join('')}
+    </div>
+    </div>
+  </details>`;
+}
+
+function workflowPage(c) {
   const {t,pick,textLink}=c;
   const capability = (id, ...related) => ({
     id,
     title: capabilities[id].slice(0,2),
     description: capabilities[id].slice(2,4),
-    links: [textLink(`contact?type=technical&topic=${id}`,t('沟通此项需求','Discuss this requirement')), ...related],
+    links: related,
   });
   const sections = [
-    {id:'research', title:['研发方向','Research & development'], image:'manufacturingResearch', cards:[
-      capability('materials-development',textLink(productionCatalog,t('查看现生产产品','View current production'))),
-      {
-        ...capability('flame-retardant-materials',...flameRetardantLinks.map(([route,label])=>textLink(route,pick(label)))),
-        tests: flameRetardantTests,
-      },
-    ]},
-    {id:'production', title:['工艺与制造','Processes & manufacturing'], image:'manufacturingProcess', cards:[
-      capability('processing'),
-    ]},
-    {id:'testing', anchor:'quality', title:qualityTitle, image:'manufacturingTesting', cards:[
-      {id:'lab-equipment', title:laboratoryTitle, description:laboratoryDescription, links:[textLink(laboratoryRoute,t('查看全部设备','View all equipment'))]},
-      {title:['质量控制','Quality control'],
-        description:['围绕来料、加工过程和成品核对关键参数，按约定的试样与测试方案记录验证结果。','Check key parameters for incoming materials, processing and finished products, then document the results against the agreed sampling and test plan.'],
-        links:[textLink('services',pick(servicesLabel))]},
+    {id:'research', stage:'workflow-selection', title:workflowTitles.selection, image:'manufacturingResearch', careers:['research','sales'],
+      description:['从制件用途、基材和成型方式出发，结合壁厚、使用环境与目标性能，确定候选材料和需要验证的项目。','Use the part application, base resin and forming process, along with wall thickness, operating conditions and performance targets, to identify candidate materials and checks.'],
+      detailsLabel:['查看选材与配方','Explore material selection and formulation'],
+      cards:[capability('materials-development',textLink(`${researchRoute}#research-projects`,pick(researchProjectsTitle)),textLink('applications',t('查看材料应用','Explore material applications')))]},
+    {id:'production', stage:'workflow-sampling', title:workflowTitles.sampling, image:'manufacturingProcess', careers:['production'],
+      description:['根据图纸、样件或目标规格准备挤出和注塑试样，核对关键尺寸、表面状态和装配匹配。','Prepare extrusion and injection-moulded specimens using drawings, reference parts or target specifications. Check key dimensions, surface finish and assembly fit.'],
+      detailsLabel:['查看制样与加工方式','Explore specimen preparation and processing'],
+      cards:[capability('processing',textLink(productionCatalog,t('查看在产产品','View current products')))]},
+    {id:'testing', stage:'workflow-validation', anchor:'quality', title:workflowTitles.validation, image:'manufacturingTesting', careers:['research'],
+      description:['根据试样和目标性能选择试验方法，记录试验条件和验证结果。','Select methods based on the specimen and performance targets, then record the conditions and results.'],
+      detailsLabel:['查看性能检验与质量控制','Explore performance checks and quality control'],
+      tests: flameRetardantTests,
+      cards:[
+      capability('flame-retardant-materials',...flameRetardantLinks.map(([route,label])=>textLink(route,pick(label)))),
+      {id:'workflow-quality-control', title:['质量控制','Quality control'],
+        description:['围绕来料、加工过程和成品核对关键参数，按约定的试样与检验方案记录验证结果。','Check key parameters for incoming materials, processing and finished products, then document the results against the agreed sampling and inspection plan.'],
+        links:[textLink(laboratoryRoute,t('浏览实验室设备','Explore laboratory equipment'))]},
     ]},
   ];
-  return `<div class="manufacturing-page">${pageIntro(c,pick(titles.manufacturing),pick(descriptions.manufacturing))}
-    <nav class="wrap manufacturing-jump" aria-label="${t('研发与制造栏目','R&D and manufacturing sections')}">
-      ${sections.map(({id,anchor,title})=>`<a href="#${anchor||id}">${esc(pick(title))}</a>`).join('')}
-    </nav>
-    ${sections.map(({id,anchor,title,image,cards})=>`<section class="wrap manufacturing-section" id="${id}" aria-labelledby="manufacturing-title-${id}">
-      <header class="section-head"${anchor?` id="${anchor}"`:''}>
-        <h2 id="manufacturing-title-${id}">${esc(pick(title))}</h2>
-      </header>
-      <div class="manufacturing-section-layout">
-        <figure>${c.picture(image)}</figure>
-        <div class="manufacturing-cards">${[...cards,...manufacturingExamples[id]].map(card=>`<article class="manufacturing-card"${card.id?` id="${card.id}"`:''}>
-          <h3>${esc(pick(card.title))}</h3>
-          <p>${esc(pick(card.description))}</p>${card.tests?`
-          <ul class="manufacturing-test-list">${card.tests.map(test=>`<li>${esc(pick(test))}</li>`).join('')}</ul>`:''}${card.links?.length?`
-          <div class="manufacturing-card-links">${card.links.join('')}</div>`:''}
-        </article>`).join('')}</div>
+  return `<div class="manufacturing-page">${pageIntro(c,pick(workflowTitle))}
+    <section class="wrap manufacturing-workflow" id="technical-collaboration" aria-label="${t('研发与制造流程','R&D and manufacturing process')}">
+    ${sections.map(({id,stage,anchor,title,image,description,detailsLabel,tests,cards,careers})=>`<section class="manufacturing-stage" aria-labelledby="${stage}">
+    <div class="manufacturing-stage-lead">
+      <div class="manufacturing-stage-photo">${c.picture(image)}</div>
+      <div class="manufacturing-stage-copy">
+        <h2 id="${stage}">${esc(pick(title))}</h2>
+        <p>${esc(pick(description))}</p>${tests?`
+        <div class="manufacturing-tests" id="flame-retardant-materials">
+          <h3>${t('阻燃试验','Flammability assessment')}</h3>
+          <ul class="manufacturing-test-list" role="list">${tests.map(test=>`<li>${esc(pick(test))}</li>`).join('')}</ul>
+        </div>`:''}
+        <div class="manufacturing-stage-careers">
+          ${careers.map(area=>textLink(careerPath(area),`${pick(careerAreas[area].name)}${t('岗位',' roles')}`)).join('')}
+        </div>
+        <details class="manufacturing-overview-section" name="manufacturing-directions">
+          <summary id="${id}">${esc(pick(detailsLabel))}${icon('down')}</summary>
+          <div class="manufacturing-direction-content"${anchor?` id="${anchor}"`:''}>
+            <div class="manufacturing-cards">${[...cards,...(manufacturingExamples[id] ?? [])].map((card,index)=>{
+              const detailId = `manufacturing-${id}-detail-${index + 1}`;
+              return `<article class="manufacturing-card" data-disclosure="mobile"${card.id && card.id!=='flame-retardant-materials'?` id="${card.id}"`:''}>
+              ${disclosureHeading('h3',pick(card.title),detailId)}
+              <div id="${detailId}">
+                <p>${esc(pick(card.description))}</p>${card.links?.length?`
+                <div class="manufacturing-card-links">${card.links.join('')}</div>`:''}
+              </div>
+              </article>`;}).join('')}</div>
+          </div>
+        </details>
       </div>
+    </div>
     </section>`).join('')}
-    </div>${enquiry(c)}`;
+    </section>
+    <div class="wrap manufacturing-peer">${textLink(researchRoute,pick(researchTitle))}</div>
+    </div>`;
+}
+
+function researchPage(c) {
+  const {t,pick,textLink}=c;
+  return `<div class="manufacturing-page">${pageIntro(c,pick(researchTitle))}
+    <section class="wrap manufacturing-lab-overview" id="lab-equipment" aria-labelledby="manufacturing-lab-title">
+      <div>
+        <h2 id="manufacturing-lab-title">${t('实验室能力','Laboratory capabilities')}</h2>
+        <p>${t('涵盖样品制备、材料性能测定和燃烧安全试验。','Explore sample preparation, materials analysis and flammability assessment.')}</p>
+        <div class="manufacturing-lab-links">
+          ${textLink(laboratoryRoute,pick(laboratoryTitle))}
+          ${textLink(`${laboratoryRoute}#lab-fire`,pick(laboratoryEquipment.fire.title))}
+        </div>
+      </div>
+      <dl class="manufacturing-lab-counts">
+        <div><dt>${t('设备分类','Equipment categories')}</dt><dd>${laboratoryGroups.length}</dd></div>
+        <div><dt>${t('设备与模块','Instruments & modules')}</dt><dd>${laboratoryDevices.length}</dd></div>
+      </dl>
+    </section>
+    <section class="wrap manufacturing-resources" aria-labelledby="manufacturing-resources-title">
+      <h2 id="manufacturing-resources-title">${t('研发资料','Research resources')}</h2>
+      <div class="manufacturing-resource-grid">
+        ${researchProjects(c)}
+        ${publicPatents(c)}
+      </div>
+    </section>
+    <div class="wrap manufacturing-peer">${relatedCareerLink(c,'research')}${textLink(workflowRoute,pick(workflowTitle))}</div>
+    </div>`;
 }
 function laboratoryPage(c) {
   const {t,pick}=c;
-  return `${pageIntro(c,pick(laboratoryTitle),pick(laboratoryDescription),{groups:[['manufacturing',labels.manufacturing],[laboratoryParent,qualityTitle]]})}
+  const deviceFigure = ({id,name,image}, featured = false) =>
+    `<figure class="lab-equipment-card${featured?' lab-equipment-card--featured':''}" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
+              <div class="lab-equipment-image"><img src="${esc(c.asset(laboratoryImage(id,image)))}" alt="" loading="lazy" decoding="async"></div>
+              <figcaption><h3>${esc(pick(name))}</h3></figcaption>
+            </figure>`;
+  return `${pageIntro(c,pick(laboratoryTitle),{groups:[[researchRoute,researchTitle]]})}
     <div class="wrap block lab-directory">
+      <p class="lab-directory-count">${t(`${laboratoryDevices.length} 项设备与模块`,`${laboratoryDevices.length} instruments and modules`)}</p>
       <nav class="category-links" aria-label="${t('设备分类','Equipment categories')}">
         ${laboratoryGroups.map(([id,{title}])=>`<a href="#lab-${id}">${esc(pick(title))}</a>`).join('')}
       </nav>
-      ${laboratoryGroups.map(([id,{title,devices}])=>`<section class="lab-equipment-group" id="lab-${id}" aria-labelledby="lab-title-${id}">
-        <h2 id="lab-title-${id}">${esc(pick(title))}</h2>
-        <div class="tiles lab-equipment-grid">
-          ${devices.map(({id,name,image,model,imageNote})=>`<figure class="lab-equipment-card" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
-            <div class="lab-equipment-image"><img src="${esc(c.asset(laboratoryImage(id,image)))}" alt="${esc(pick(name))}" loading="lazy" decoding="async"></div>
-            <figcaption><h3>${esc(pick(name))}</h3>${model?`<p>${esc(pick(model))}</p>`:''}${imageNote?`<p class="lab-image-note">${esc(pick(imageNote))}</p>`:''}</figcaption>
-          </figure>`).join('\n          ')}
-        </div>
-      </section>`).join('\n      ')}
-    </div>${enquiry(c)}`;
-}
-function servicesPage(c) {
-  const {t,pick}=c;
-  return `${pageIntro(c,pick(titles.services),pick(descriptions.services),{compact:true})}
-    <div class="wrap block direction-grid">
-      ${pairs(services).map(([id,service])=>`<section class="direction-section" id="${id}" aria-labelledby="direction-${id}-title">
-        <h2 id="direction-${id}-title">${esc(pick(service.name))}</h2>
-        <dl class="service-details">
-          <div><dt>${t('客户要提供什么','What to provide')}</dt><dd>${esc(pick(service.input))}</dd></div>
-          <div><dt>${t('聚美能交付什么','What Polyfine delivers')}</dt><dd>${esc(pick(service.deliverable))}</dd></div>
-          <div><dt>${t('服务范围与周期','Scope and timing')}</dt><dd>${esc(pick(service.scope))}</dd></div>
-        </dl>
-        ${c.textLink(serviceContact(id,service),t('沟通此项需求','Discuss this requirement'))}
-      </section>`).join('\n      ')}
-    </div>${enquiry(c)}`;
+      ${laboratoryGroups.map(([id,{title,devices}])=>{
+        const featured = devices.find(device=>device.id===laboratoryHighlights[id]) ?? devices[0];
+        return `<section class="lab-equipment-group" id="lab-${id}" aria-labelledby="lab-title-${id}">
+          <h2 id="lab-title-${id}">${esc(pick(title))}</h2>
+          <div class="lab-equipment-display">
+            ${deviceFigure(featured,true)}
+            ${devices.filter(device=>device!==featured).map(device=>deviceFigure(device)).join('\n            ')}
+          </div>
+        </section>`;
+      }).join('\n      ')}
+      ${relatedCareerLink(c,'research')}
+    </div>`;
 }
 function aboutPage(c) {
+  const {t,pick,textLink,picture}=c;
+  const overview = t(
+    '芜湖聚美新材料科技有限公司以聚美为品牌，业务涵盖高分子材料研发、塑料加工及相关技术服务。',
+    'Wuhu Jumei New Material Technology Co., Ltd. operates under the Polyfine brand and works in polymer development, plastics processing and related technical services.',
+  );
+  const directory = [
+    ['about-business',aboutSectionTitles['about-business'],[
+      ['products',labels.products],
+      ['manufacturing',labels.manufacturing],
+      ['applications',labels.applications],
+    ]],
+    ['about-more',['了解更多','Explore more'],[
+      [aboutHistoryRoute,aboutSectionTitles.story],
+      ['insights',labels.insights],
+      ['careers#roles',labels.careers],
+    ]],
+  ];
+  return `${pageIntro(c,pick(titles.about))}
+    <section class="wrap block about-overview" id="company" aria-labelledby="about-overview-title">
+      <div class="about-overview-grid">
+        <div class="about-overview-copy">
+          <h2 id="about-overview-title">${esc(pick(aboutSectionTitles.company))}</h2>
+          <p>${esc(overview)}</p>
+          <dl class="about-facts">
+            <div><dt>${t('成立日期','Established')}</dt><dd><time datetime="2020-08-06">${esc(pick(company.incorporationDate))}</time></dd></div>
+            <div><dt>${t('注册地','Registered location')}</dt><dd>${t('安徽芜湖 · 湾沚区','Wanzhi, Wuhu, Anhui')}</dd></div>
+          </dl>
+          ${textLink(aboutRegistrationRoute,t('查看企业登记信息','View company registration'))}
+        </div>
+        <figure class="about-material-image">
+          ${picture('aboutMaterials',t('AI 生成的高分子材料挤出生产线','AI-generated view of a polymer extrusion line'),'width="1536" height="1024" fetchpriority="high"')}
+        </figure>
+      </div>
+    </section>
+    <nav class="wrap about-directory" aria-label="${t('浏览公司及业务','Explore the company and its business')}">
+      ${directory.map(([id,title,links])=>`<div class="about-directory-row" id="${id}">
+        <h2>${esc(pick(title))}</h2>
+        <ul>${links.map(([path,label])=>`<li>${textLink(path,pick(label))}</li>`).join('')}</ul>
+      </div>`).join('')}
+    </nav>`;
+}
+function aboutMilestones(c) {
+  const {t,textLink}=c;
+  return [
+    {year:2020, title:t('在芜湖成立','Established in Wuhu'),
+      description:t('公司于 8 月 6 日登记成立。','The company was incorporated on 6 August.'),
+      action:textLink(aboutRegistrationRoute,t('查看登记信息','View registration details'))},
+    ...company.technologySmeListings.map(({year,batch,number,source})=>({
+      year,
+      title:t('科技型中小企业入库','Technology-based SME listing'),
+      description:t(`列入安徽省当年第 ${batch} 批名单，入库编号 ${number}。`,`Listed in Anhui’s batch ${batch} under registration number ${number}.`),
+      action:aboutSourceLink(source,t(`查看 ${year} 年名单`,`View ${year} listing`)),
+    })),
+    {year:2025, title:t('母粒筛选专利授权公告','Masterbatch screening patent grant'),
+      description:t('母粒筛选装置获实用新型授权公告，公告号 CN223115613U。','The masterbatch screening device was published as a utility model grant, CN223115613U.'),
+      action:aboutSourceLink('https://patents.google.com/patent/CN223115613U/'+c.lang,t('查看授权公告','View grant publication'))},
+    {year:2026, title:t('材料相关发明申请公开','Materials patent applications published'),
+      description:t('硅负极材料及其粘结剂相关发明申请公开。','Invention applications concerning silicon anode materials and a related binder were published.'),
+      action:textLink(`${researchRoute}#public-patents`,t('查看公开专利','View public patents'))},
+  ];
+}
+function aboutHistoryPage(c) {
   const {t,pick,textLink}=c;
   const {highTechFiling}=company;
-  const overview = t(`${englishBrandName}（聚美）是${company.legalName}使用的品牌。公司业务围绕高分子材料、塑料加工与技术服务。`,`${englishBrandName} is the brand of the company registered in Wuhu, Anhui. Its business covers polymer materials, plastics processing and technical services.`);
-  return `${pageIntro(c,pick(titles.about),pick(descriptions.about))}
-    <section class="wrap block company-overview" id="company">
-      ${sectionHead(t('企业概况','Company overview'),esc(overview))}
-      <div class="company-records">
+  const milestones=aboutMilestones(c);
+  return `${pageIntro(c,pick(aboutSectionTitles.story),{groups:[['about',titles.about]]})}
+    <section class="wrap block about-story" id="story">
+      ${sectionHead(t('发展历程','Milestones'))}
+      <div class="about-timeline">
+        <div class="about-year-nav" role="navigation" aria-label="${t('按年份浏览发展历程','Browse milestones by year')}">
+          ${milestones.map(({year})=>`<a id="year-${year}" href="#milestone-${year}"><span>${year}</span><span class="about-year-dot" aria-hidden="true"></span></a>`).join('')}
+        </div>
+        <div class="about-timeline-panels">
+          ${milestones.map(({year,title,description,action})=>`<article id="milestone-${year}" class="about-timeline-entry">
+            <time class="about-timeline-year" datetime="${year}">${year}</time>
+            <div class="about-timeline-copy">
+              <h3>${esc(title)}</h3>
+              <p>${esc(description)}</p>
+              ${action}
+            </div>
+          </article>`).join('')}
+        </div>
+      </div>
+    </section>
+    <section class="wrap block about-credential-section" aria-labelledby="about-credentials-title">
+        <h2 id="about-credentials-title">${t('企业资质与专利','Credentials & patents')}</h2>
+        <div class="about-credentials">
+          <article>
+            <h3 id="filing-title">${t('高新技术企业备案','High-tech enterprise filing')}</h3>
+            <p>${t(
+              `列入安徽省 2025 年补充备案高新技术企业名单。证书编号 ${highTechFiling.number}，发证日期 2025 年 12 月 8 日。`,
+              `Listed in Anhui’s supplementary 2025 high-tech enterprise filing. Certificate ${highTechFiling.number} was issued on 8 December 2025.`,
+            )}</p>
+            ${aboutSourceLink(highTechFiling.source,t('查看补充备案名单','View the supplementary filing'))}
+          </article>
+          <article>
+            <h3>${esc(pick(publicPatentsTitle))}</h3>
+            <p>${t('查阅材料及加工工艺相关的发明申请公开、实用新型授权公告和专利转让记录。','Read published invention applications, utility model grants and transfer records related to materials and processing.')}</p>
+            ${textLink(`${researchRoute}#public-patents`,t('浏览专利目录','Browse the patent register'))}
+          </article>
+        </div>
+    </section>`;
+}
+function aboutRegistrationPage(c) {
+  const {t,pick}=c;
+  return `${pageIntro(c,pick(aboutRegistrationTitle),{groups:[['about',titles.about]]})}
+      <div class="wrap block company-records">
         <section aria-labelledby="registration-title">
-          <h3 id="registration-title">${esc(pick(contentStatus.registered))}</h3>
+          <h2 id="registration-title">${t('工商登记','Registration details')}</h2>
           <dl class="spec-list">
             <div><dt>${t('登记名称','Registered company name')}</dt><dd lang="zh-CN">${esc(company.legalName)}</dd></div>
-            <div><dt>${t('成立日期','Established')}</dt><dd>${esc(pick(company.incorporationDate))}</dd></div>
             <div><dt>${t('统一社会信用代码','Unified social credit code')}</dt><dd>${esc(company.creditCode)}</dd></div>
+            <div><dt>${t('成立日期','Established')}</dt><dd><time datetime="2020-08-06">${esc(pick(company.incorporationDate))}</time></dd></div>
             <div><dt>${t('注册地址','Registered address')}</dt><dd>${esc(pick(company.registrationAddress))}</dd></div>
           </dl>
-          <a class="text-link" href="${esc(company.registrationSource)}">${t('查看公开工商资料','View the public registration profile')}</a>
+          ${aboutSourceLink(company.registrationSource,t('查看工商资料','View the registration profile'))}
         </section>
-        <section aria-labelledby="business-scope">
-          <h3 id="business-scope">${t('主要登记业务','Principal registered activities')}</h3>
-          <ul class="checklist">${company.registeredScopeSummary.map(line=>`<li>${esc(pick(line))}</li>`).join('')}</ul>
+        <section id="business-scope" aria-labelledby="registered-scope-title" data-disclosure="mobile">
+          ${disclosureHeading('h2',t('主要登记业务','Principal registered activities'),'business-scope-details','registered-scope-title')}
+          <ul class="checklist" id="business-scope-details">${company.registeredScopeSummary.map(line=>`<li>${esc(pick(line))}</li>`).join('')}</ul>
         </section>
-      </div>
-    </section>
-    <section class="wrap block" id="story">
-      ${sectionHead(t('发展历程与资质','Milestones & credentials'))}
-      <div class="company-records">
-        <section aria-labelledby="filing-title">
-          <h3 id="filing-title">${t('高新技术企业备案','High-tech enterprise filing')}</h3>
-          <p>${t(`列入安徽省2025年补充备案高新技术企业名单，公开编号 ${esc(highTechFiling.number)}。`,`Listed in Anhui’s supplementary 2025 high-tech enterprise filing under certificate number ${esc(highTechFiling.number)}.`)}</p>
-          <a class="text-link" href="${esc(highTechFiling.source)}">${t('查看公开名单','View the published list')}</a>
-        </section>
-      </div>
-    </section>
-    <section class="wrap block related">${sectionHead(t('新闻与洞察','News & insights'),'',textLink('insights',t('浏览全部','See all')))}<div class="tiles three">${pairs(articles).map(entry=>articleTile(c,entry)).join('')}</div></section>${enquiry(c)}`;
+      </div>`;
+}
+function aboutSourceLink(url,label) {
+  return `<a class="text-link" href="${esc(url)}">${esc(label)}${icon('diagonal')}</a>`;
+}
+function industryNewsItems(c,items,{preview = false} = {}) {
+  const {t,pick,lang}=c;
+  const formatDate=new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-GB',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
+  const heading = preview ? 'h3' : 'h2';
+  return `<ul class="industry-news-list${preview?' industry-news-list--preview':''}">${items.map(({date,topic,publisher,title,summary,source}, index)=>{
+    const label=pick(title);
+    const lead = preview && index===0;
+    return `<li${lead?' class="industry-news-lead"':''}>
+      <article>
+        <a class="industry-news-link" href="${esc(source)}" aria-label="${esc(t(`查看原文 · ${label}`,`Read original · ${label}`))}">
+          <div class="industry-news-meta">
+            <time datetime="${date}">${formatDate.format(new Date(`${date}T00:00:00Z`))}</time>
+            <span>${esc(pick(publisher))}</span>
+            <span class="industry-news-topic">${esc(pick(topic))}</span>
+          </div>
+          <${heading} class="industry-news-headline">${esc(label)}</${heading}>${!preview||lead?`
+          <p class="industry-news-summary">${esc(pick(summary))}</p>`:''}${lead?`
+          <span class="industry-news-action">${t('查看原文','Read original')}${icon('diagonal')}</span>`:''}
+        </a>
+      </article>
+    </li>`;
+  }).join('')}</ul>`;
 }
 function insightPage(c) {
-  return `${pageIntro(c,c.pick(titles.insights),c.pick(descriptions.insights))}
-    <section class="wrap block tiles three">${pairs(articles).map(entry=>articleTile(c,entry)).join('')}</section>${enquiry(c)}`;
+  const {t,pick,textLink}=c;
+  return `${pageIntro(c,pick(titles.insights))}
+    <section class="wrap block" id="industry-news">
+      ${sectionHead(pick(industryNewsTitle),'',textLink(industryNewsRoute,t('查看全部动态','View all industry news')))}
+      ${industryNewsItems(c,industryNewsByDate.slice(0,3),{preview:true})}
+    </section>
+    <section class="wrap block" id="technical-insights">
+      ${sectionHead(pick(technicalInsightsTitle))}
+      <div class="tiles technical-insight-grid">${pairs(articles).map(entry=>articleTile(c,entry)).join('')}</div>
+    </section>`;
+}
+function industryNewsPage(c) {
+  return `${pageIntro(c,c.pick(industryNewsArchiveTitle),{groups:[['insights',titles.insights]]})}
+    <div class="wrap block industry-news-archive">${industryNewsItems(c,industryNewsByDate)}</div>`;
 }
 function articlePage(c,d) {
   const { t,pick,textLink }=c;
-  return `${pageIntro(c,pick(d.slice(2,4)),pick(d.slice(4,6)),{groups:[['insights',labels.insights]]})}
-    <div class="wrap block detail-grid"><article class="prose">${d[7].map(item=>`<section><h2>${pick(item)}</h2><p>${pick(item.slice(2,4))}</p></section>`).join('')}</article>
-    <aside class="related-aside"><h2>${t('相关示例','Related examples')}</h2>${textLink(productLink(d[8]),pick(productNames[d[8]]))}${textLink(appLink(d[9]),pick(applications[d[9]]))}</aside></div>${enquiry(c)}`;
+  return `${pageIntro(c,pick(d.slice(2,4)),{groups:[['insights',labels.insights]]})}
+    <div class="wrap block detail-grid"><article class="prose">
+    <p class="detail-summary">${esc(pick(d.slice(4,6)))}</p>${d[7].map((item,index)=>`<section data-disclosure="mobile">
+      ${disclosureHeading('h2',pick(item),`article-detail-${index + 1}`)}
+      <p id="article-detail-${index + 1}">${pick(item.slice(2,4))}</p>
+    </section>`).join('')}</article>
+    <aside class="related-aside"><h2>${t('相关资料','Related reading')}</h2>${textLink(productLink(d[8]),pick(productNames[d[8]]))}${textLink(appLink(d[9]),pick(applications[d[9]]))}</aside></div>`;
 }
 function careersPage(c) {
-  const {t,pick,link}=c;
+  const {t,pick,link,textLink}=c;
   const title = pick(titles.careers);
-  const roleTypes = [...new Set(jobs.map(job=>pick(job.type)))];
-  const action = `<a class="button button-outline resume-entry" id="resume" href="${link(resumeRoute)}">${pick(resumeTitle)}${icon('right')}</a>`;
-  return `${pageIntro(c,title,t('浏览聚美的研发、生产与商务职业方向。','Explore careers in research, manufacturing and sales at Polyfine.'),{action})}
-    <div class="wrap">
-      <form class="career-search" id="career-search" role="search" aria-label="${t('搜索岗位方向','Search career paths')}" hidden>
-        <label for="career-keyword" class="sr-only">${t('岗位名称或关键词','Job title or keyword')}</label>
-        <div class="career-search-row">
-          <div class="search-field career-search-field">${icon('search')}
-            <input id="career-keyword" name="q" type="search" autocomplete="off" maxlength="120" placeholder="${t('岗位名称或关键词','Job title or keyword')}" aria-controls="career-results">
-            <button type="button" class="career-clear" data-job-clear aria-label="${t('清除关键词','Clear keyword')}" hidden>${icon('close')}</button>
-          </div>
-          <button type="submit" class="button button-solid">${t('搜索','Search')}</button>
-        </div>
-        <div class="career-filters" role="group" aria-label="${t('按岗位方向筛选','Filter by career path')}">
-          <button type="button" data-job-type="" aria-pressed="true">${t('全部方向','All paths')}</button>
-          ${roleTypes.map(type=>`<button type="button" data-job-type="${esc(type)}" aria-pressed="false">${esc(type)}</button>`).join('')}
-        </div>
-      </form>
-    </div>
+  const currentProductsLink = [productionCatalog,['了解在产产品','Explore current products']];
+  const workLinks = {
+    research: [
+      currentProductsLink,
+      [`${researchRoute}#research-projects`,researchProjectsTitle],
+      [laboratoryOverview,['实验室验证','Laboratory validation']],
+      [laboratoryRoute,laboratoryTitle],
+    ],
+    production: [
+      currentProductsLink,
+      ['manufacturing#production',['试样与加工','Sampling & processing']],
+    ],
+    sales: [
+      ['applications',labels.applications],
+      [collaborationRoute,collaborationLabel],
+    ],
+  };
+  const jobCard = job => `<details class="job" id="${job.id}" data-job="${job.id}" data-job-keywords="${esc(pick(job.keywords))}">
+              <summary class="job-summary"><span>${esc(pick(job.name))}</span>${icon('down')}</summary>
+              <div class="job-detail">
+                <div class="job-detail-grid">
+                  <div>
+                    <h4>${t('岗位职责','Responsibilities')}</h4>
+                    <ul>${job.responsibilities.map(item=>`<li>${esc(pick(item))}</li>`).join('')}</ul>
+                  </div>
+                  <div>
+                    <h4>${t('任职要求','Requirements')}</h4>
+                    <ul>${job.requirements.map(item=>`<li>${esc(pick(item))}</li>`).join('')}</ul>
+                  </div>
+                </div>
+                <a class="button button-outline job-action" href="${link(`${resumeRoute}?role=${job.id}`)}" aria-label="${esc(`${pick(resumeTitle)} · ${pick(job.name)}`)}">${pick(resumeTitle)}${icon('right')}</a>
+              </div>
+            </details>`;
+  return `${pageIntro(c,title)}
     <section class="wrap block career-roles" id="roles" aria-labelledby="career-results-title">
-      <header class="section-head" id="people"><div>
-        <h2 id="career-results-title" tabindex="-1">${pick(contentStatus.recruitment)}</h2>
-        <p>${t('实际招聘岗位和投递方式以公司发布为准。','Refer to company announcements for openings and how to apply.')}</p>
-      </div><p class="career-count" role="status" data-job-count></p></header>
+      <header class="career-heading" id="people">
+        <div>
+          <h2 id="career-results-title" tabindex="-1">${pick(contentStatus.recruitment)}</h2>
+          <p>${t('正式招聘岗位和投递方式以公司发布为准。','Refer to company announcements for current vacancies and application instructions.')}</p>
+          ${textLink('about',t('了解聚美','About Polyfine'))}
+        </div>
+        <form class="career-search" id="career-search" role="search" aria-label="${t('搜索岗位方向','Search career paths')}" hidden>
+          <label for="career-keyword" class="sr-only">${t('岗位名称或关键词','Job title or keyword')}</label>
+          <div class="career-search-row">
+            <div class="search-field career-search-field">${icon('search')}
+              <input id="career-keyword" name="q" type="search" autocomplete="off" maxlength="120" placeholder="${t('岗位名称或关键词','Job title or keyword')}" aria-controls="career-results">
+              <button type="button" class="career-clear" data-job-clear aria-label="${t('清除关键词','Clear keyword')}" hidden>${icon('close')}</button>
+            </div>
+            <button type="submit" class="button button-solid">${t('搜索','Search')}</button>
+          </div>
+        </form>
+      </header>
+      <p class="career-count" role="status" data-job-count></p>
       <div class="career-results" id="career-results">
-        ${jobs.map(job=>`<article class="job" id="${job.id}" data-job="${job.id}" data-job-category="${esc(pick(job.type))}" data-job-keywords="${esc(pick(job.keywords))}">
-          <div class="job-copy"><p class="job-type">${esc(pick(job.type))}</p><h3>${esc(pick(job.name))}</h3><p>${esc(pick(job.text))}</p></div>
-          <a class="button button-outline job-action" href="${link(`${resumeRoute}?role=${job.id}`)}" aria-label="${esc(t(`填写简历 · ${job.name[0]}`,`Fill in a résumé · ${job.name[1]}`))}">${t('填写简历','Fill in a résumé')}</a>
-        </article>`).join('')}
+        ${pairs(careerAreas).map(([id,area])=>`<div class="career-overview">
+        <button class="career-area" id="career-${id}-toggle" type="button" aria-labelledby="career-${id}-name" aria-describedby="career-${id}-description" aria-expanded="false" aria-controls="career-${id}" hidden>
+          <span class="career-area-icon">${icon(id)}</span>
+          <span class="career-area-copy"><span class="career-area-name" id="career-${id}-name">${esc(pick(area.name))}</span>
+          <span class="career-area-description" id="career-${id}-description">${esc(pick(area.description))}</span></span>
+          <span class="career-area-arrow">${icon('down')}</span>
+        </button>
+        <ul class="career-role-preview" role="list">
+          ${Object.keys(area.disciplines).map(discipline=>jobs.find(job=>job.area===id && job.discipline===discipline)).filter(Boolean).map(job=>`<li>
+            ${textLink(`#${job.id}`,pick(job.name))}
+            <p>${esc(pick(job.responsibilities[0]))}</p>
+          </li>`).join('')}
+        </ul>
+        </div>
+        <section class="career-panel" id="career-${id}" aria-labelledby="career-${id}-toggle">
+          <noscript><p class="career-panel-name">${esc(pick(area.name))}</p></noscript>${workLinks[id]?`
+          <div class="career-panel-links">
+            ${workLinks[id].map(([route,label])=>textLink(route,pick(label))).join('\n            ')}
+          </div>`:''}
+          ${pairs(area.disciplines).map(([discipline,name])=>`<section class="career-discipline">
+            <h3>${esc(pick(name))}</h3>
+            ${jobs.filter(job=>job.area===id && job.discipline===discipline).map(jobCard).join('\n            ')}
+          </section>`).join('\n          ')}
+        </section>`).join('\n        ')}
         <div class="career-empty" data-job-empty hidden>
           <p>${t('没有匹配的岗位方向。请试试其他关键词，或查看全部方向。','No matching career paths. Try a different keyword or view all paths.')}</p>
           <button type="button" class="button button-outline" data-job-reset>${t('查看全部方向','View all paths')}</button>
@@ -775,16 +1215,17 @@ function resumePage(c) {
     doctorate:['博士','Doctorate'],
     other:['其他','Other'],
   };
-  const monthRange = (prefix) => {
+  const monthRange = (prefix, addLabel) => {
     const errorId = `resume-${prefix}-dates-error`;
     const monthAttributes = 'type="month" pattern="[0-9]{4}-(0[1-9]|1[0-2])" placeholder="YYYY-MM"';
     return `<div class="form-wide resume-date-range">
       <label>${t('开始月份','Start month')}<input name="${prefix}Start" ${monthAttributes}></label>
       <label>${t('结束月份','End month')}<input name="${prefix}End" ${monthAttributes} aria-describedby="${errorId}"></label>
+      <button class="resume-record-add" type="button" data-add-resume-record aria-label="${esc(addLabel)}" title="${esc(addLabel)}">+</button>
       <p class="form-wide resume-field-error" id="${errorId}" aria-live="polite"></p>
     </div>`;
   };
-  const repeatableSection = (title, addLabel, fields) => `<fieldset class="resume-details resume-record-section">
+  const repeatableSection = (title, fields) => `<fieldset class="resume-details resume-record-section">
     <legend>${title}</legend>
     <div class="resume-record-list"><div class="resume-record">${fields}</div></div>
     <template>
@@ -795,27 +1236,28 @@ function resumePage(c) {
         ${fields}
       </div>
     </template>
-    <button class="button button-outline resume-record-add" type="button" data-add-resume-record>${addLabel}</button>
   </fieldset>`;
   const educationFields = `<div class="form-grid resume-fields resume-education">
     <label>${t('学校','School')}<input name="educationSchool" maxlength="120"></label>
     <label>${t('专业','Field of study')}<input name="educationMajor" maxlength="120"></label>
     <label>${t('学历','Qualification')}<select name="educationLevel"><option value="">${t('请选择','Select a qualification')}</option>${optionList(c,educationLevels)}</select></label>
-    ${monthRange('education')}
+    ${monthRange('education',t('添加教育经历','Add education'))}
   </div>`;
   const experienceFields = `<div class="form-grid resume-fields">
-    ${monthRange('experience')}
+    ${monthRange('experience',t('添加工作或实习经历','Add work or internship experience'))}
     <label class="form-wide">${t('工作内容','Work details')}<textarea name="experience" rows="3" maxlength="2000" placeholder="${t('单位、岗位及主要职责','Organisation, role and key responsibilities')}"></textarea></label>
   </div>`;
-  return `${pageIntro(c,pick(resumeTitle),'',{groups:[['careers',labels.careers]],compact:true})}
-    <div class="wrap block">
+  return `${pageIntro(c,pick(resumeTitle),{groups:[['careers',labels.careers]]})}
+    <div class="wrap block resume-layout">
       <div class="resume-content">
-        <form id="resume-form" method="post" aria-describedby="resume-demo">
-          <div class="form-grid resume-fields">
-            <label class="form-wide">${t('意向岗位','Role of interest')} <span aria-hidden="true">*</span><select name="role" required><option value="">${t('请选择意向岗位','Select a role')}</option>${optionList(c,roleOptions)}</select></label>
+        <noscript>${t('请启用 JavaScript 填写简历。','Enable JavaScript to complete your application.')}</noscript>
+        <form id="resume-form" hidden method="post" enctype="multipart/form-data">
+          <div class="resume-section">
+            <h2><label for="resume-role">${t('意向岗位','Role of interest')} <span aria-hidden="true">*</span></label></h2>
+            <select class="resume-role" id="resume-role" name="role" required><option value="">${t('请选择意向岗位','Select a role')}</option>${optionList(c,roleOptions)}</select>
           </div>
-          <fieldset class="resume-details">
-            <legend>${t('基本信息','Personal details')}</legend>
+          <section class="resume-section" aria-labelledby="resume-personal-title">
+            <h2 id="resume-personal-title">${t('基本信息','Personal details')}</h2>
             <div class="form-grid resume-fields">
               <label>${t('姓名','Name')} <span aria-hidden="true">*</span><input name="name" maxlength="100" required></label>
               <div>
@@ -828,128 +1270,129 @@ function resumePage(c) {
               </div>
               <label>${t('所在城市','City')}<input name="city" maxlength="100"></label>
             </div>
-          </fieldset>
-          <fieldset class="resume-details">
-            <legend>${t('简历内容','Résumé')}</legend>
-            <div class="resume-methods">
-              <label><input class="sr-only" type="radio" name="resumeMethod" value="attachment" checked><span>${t('上传简历','Upload résumé')}</span></label>
-              <label><input class="sr-only" type="radio" name="resumeMethod" value="manual"><span>${t('手动填写','Enter manually')}</span></label>
-            </div>
-            <div class="resume-attachment">
-              <div class="resume-file-panel">
-                <div class="resume-file-info">
-                  <span class="resume-file-icon">${icon('file')}</span>
-                  <div>
-                    <p class="resume-file-name" id="resume-file-name" role="status"></p>
-                    <p class="resume-file-drop-hint">${t('也可将简历拖到此处','You can also drop a résumé here')}</p>
-                    <p id="resume-attachment-help">${t('PDF 或 Word（.doc、.docx）','PDF or Word (.doc, .docx)')}</p>
-                  </div>
-                </div>
-                <div class="resume-attachment-controls">
-                  <div class="resume-file-picker">
-                    <input id="resume-attachment" name="attachment" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-attachment-help resume-attachment-error" required>
-                    <label class="button button-outline" for="resume-attachment">${icon('upload')}<span data-choose-label="${t('选择简历文件','Choose résumé file')}" data-replace-label="${t('更换文件','Replace file')}">${t('选择简历文件','Choose résumé file')}</span></label>
-                  </div>
-                  <button class="resume-file-remove" type="button" data-remove-attachment hidden>${t('移除附件','Remove file')}</button>
-                </div>
+          </section>
+          <section class="resume-section" aria-labelledby="resume-content-title">
+            <h2 id="resume-content-title">${t('简历内容','Résumé')}</h2>
+            <div>
+              <div class="resume-methods" role="radiogroup" aria-label="${t('简历填写方式','Résumé entry method')}">
+                ${pairs(resumeMethods).map(([method,label])=>`<label><input class="sr-only" type="radio" name="resumeMethod" value="${method}"${method==='attachment'?' checked':''}><span>${esc(pick(label))}</span></label>`).join('\n                ')}
               </div>
-              <p class="resume-field-error" id="resume-attachment-error" aria-live="polite"></p>
-            </div>
-            <fieldset class="resume-details resume-manual" aria-describedby="resume-manual-help resume-manual-error" hidden disabled>
-              <legend class="sr-only">${t('手动填写简历','Enter your résumé manually')}</legend>
-              <p class="resume-manual-help" id="resume-manual-help">${t('至少填写一项。仍在读或在职时，可留空结束月份。','Fill in at least one field. Leave the end month blank if you are still studying or working there.')}</p>
-              <p class="resume-field-error" id="resume-manual-error" aria-live="polite"></p>
-              ${repeatableSection(t('教育背景','Education'),t('＋ 添加教育经历','＋ Add education'),educationFields)}
-              ${repeatableSection(t('工作或实习经历','Work or internship experience'),t('＋ 添加工作或实习经历','＋ Add work or internship'),experienceFields)}
-              <fieldset class="resume-details">
-                <legend>${t('项目与技能','Projects and skills')}</legend>
-                <div class="form-grid resume-fields">
-                  <label>${t('项目经历','Project experience')}<textarea name="projects" rows="3" maxlength="2000" placeholder="${t('项目名称、承担的工作和成果，课程项目也可以','Project, your contributions and outcomes. Coursework counts.')}"></textarea></label>
-                  <label>${t('技能与证书','Skills and certifications')}<textarea name="skills" rows="3" maxlength="1800" placeholder="${t('如专业软件、实验技能、语言能力或资格证书','For example, software, laboratory skills, languages or certifications')}"></textarea></label>
-                  <label class="form-wide">${t('其他（选填）','Other information (optional)')}<textarea name="other" rows="2" maxlength="1800" placeholder="${t('可补充获奖情况、志愿经历或作品链接','For example, awards, volunteering or a portfolio link')}"></textarea></label>
+              <div class="resume-attachment">
+                <div class="resume-file-panel">
+                  <div class="resume-file-info">
+                    <span class="resume-file-icon">${icon('file')}</span>
+                    <div>
+                      <p class="resume-file-name" id="resume-file-name" role="status"></p>
+                      <p class="resume-file-drop-hint">${t('将简历拖到此处','Drop your résumé here')}</p>
+                      <p id="resume-attachment-help">${t('PDF 或 Word（.doc、.docx），不超过 5 MB','PDF or Word (.doc, .docx), up to 5 MB')}</p>
+                    </div>
+                  </div>
+                  <div class="resume-attachment-controls">
+                    <div class="resume-file-picker">
+                      <input id="resume-attachment" name="attachment" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-attachment-help resume-attachment-error" required>
+                      <label class="button button-outline" for="resume-attachment">${icon('upload')}<span data-choose-label="${t('选择简历文件','Choose résumé file')}" data-replace-label="${t('更换文件','Replace file')}">${t('选择简历文件','Choose résumé file')}</span></label>
+                    </div>
+                    <button class="resume-file-remove" type="button" data-remove-attachment hidden>${t('移除附件','Remove file')}</button>
+                  </div>
                 </div>
+                <p class="resume-field-error" id="resume-attachment-error" aria-live="polite"></p>
+              </div>
+              <fieldset class="resume-details resume-manual" aria-describedby="resume-manual-help resume-manual-error" hidden disabled>
+                <legend class="sr-only">${t('手动填写简历','Enter your résumé manually')}</legend>
+                <p class="resume-manual-help" id="resume-manual-help">${t('至少填写一项。仍在读或在职时，可留空结束月份。','Fill in at least one field. Leave the end month blank if you are still studying or working there.')}</p>
+                <p class="resume-field-error" id="resume-manual-error" aria-live="polite"></p>
+                ${repeatableSection(t('教育背景','Education'),educationFields)}
+                ${repeatableSection(t('工作或实习经历','Work or internship experience'),experienceFields)}
+                <fieldset class="resume-details">
+                  <legend>${t('项目与技能','Projects and skills')}</legend>
+                  <div class="form-grid resume-fields">
+                    <label>${t('项目经历','Project experience')}<textarea name="projects" rows="3" maxlength="2000" placeholder="${t('项目名称、承担的工作和成果，课程项目也可以','Project, your contributions and outcomes. Coursework counts.')}"></textarea></label>
+                    <label>${t('技能与证书','Skills and certifications')}<textarea name="skills" rows="3" maxlength="1800" placeholder="${t('专业软件、实验技能、语言能力或资格证书','Software, laboratory skills, languages or certifications')}"></textarea></label>
+                    <label class="form-wide">${t('其他（选填）','Other information (optional)')}<textarea name="other" rows="2" maxlength="1800" placeholder="${t('可补充获奖情况、志愿经历或作品链接','Awards, volunteering or portfolio links')}"></textarea></label>
+                  </div>
+                </fieldset>
               </fieldset>
-            </fieldset>
-          </fieldset>
-          <div class="actions">
-            <button class="button button-solid" type="submit" disabled>${t('提交简历','Submit résumé')}</button>
-            <a class="button button-outline" href="${link('careers#roles')}">${t('返回岗位列表','Back to career paths')}</a>
+            </div>
+          </section>
+          <div class="resume-inset resume-actions">
+            <div class="actions">
+              <button class="button button-solid" type="submit" disabled>${t('投递简历','Submit application')}${icon('right')}</button>
+              <a class="text-link" href="${link('careers#roles')}">${icon('left')}${t('返回岗位列表','Back to career paths')}</a>
+            </div>
+            <p class="resume-status" role="status" tabindex="-1"></p>
           </div>
-          <p class="resume-status" role="status"></p>
-          <noscript><p>${t('请启用 JavaScript 体验表单。','Enable JavaScript to use the demo form.')}</p></noscript>
         </form>
-        <aside class="notice resume-note" id="resume-demo">
-          <p><strong>${t('招聘表单演示','Recruitment form demo')}</strong> · ${t('请使用虚拟资料。邮件发送已关闭。','Use fictional information. Email sending is disabled.')}</p>
-          <p>${t('演示邮箱','Demo recipient')} <strong>${esc(resumeDemoEmail)}</strong></p>
-        </aside>
       </div>
     </div>`;
 }
 
-function contactPage(c) {
-  const {t,pick}=c;
-  const types = {
-    pricing:['产品询价','Product pricing'], technical:['技术咨询','Technical enquiry'], sample:['样品申请','Sample request'],
-    custom:['定制加工','Custom processing'], trade:['进出口合作','International trade'], other:['其他合作','Other enquiries'],
-  };
-  const topics = Object.fromEntries([
-    ...pairs(capabilities).map(([id,entry])=>[id,pick(entry)]),
-    ...pairs(services).map(([id,service])=>[id,pick(service.name)]),
-  ]);
-  const productionNames=Object.fromEntries(productionProducts.map(product=>[product.id,product.name]));
-  return `${pageIntro(c,pick(titles.contact),pick(descriptions.contact))}
-    <div class="wrap block contact-layout">
-      <aside><h2>${t('让沟通从具体需求开始','Start with specific requirements')}</h2><p>${t('提供材料、应用、目标规格或图纸，可以帮助明确选型和验证条件。','Share the materials, application, target specifications or drawings to clarify selection and testing requirements.')}</p>
-      ${brand.email?`<p><a href="mailto:${esc(brand.email)}">${esc(brand.email)}</a></p>`:`<div class="notice">${t('当前支持生成、复制和下载询盘草稿。正式接收渠道待企业确认。','You can generate, copy or download an enquiry draft. The company contact channel is pending confirmation.')}</div>`}
-      ${brand.whatsapp?`<p><a href="https://wa.me/${esc(brand.whatsapp.replace(/\D/g,''))}">WhatsApp</a></p>`:''}
-      ${brand.wechat?`<p>WeChat · ${esc(brand.wechat)}</p>`:''}<dl class="spec-list">
-        <div><dt>${t('注册地址','Registered address')}</dt><dd>${esc(pick(company.registrationAddress))} ${statusBadge(c,contentStatus.registered,true)}</dd></div>
-      </dl>
-      ${c.textLink('about#company',t('查看企业登记资料','View company registration details'))}</aside>
-      <section class="contact-form"><h2>${t('填写询盘','Prepare an enquiry')}</h2>
-        <form id="inquiry-form" method="post" data-recipient="${esc(brand.email)}" data-enquiry-subject="${esc(t(`${brandName} · 业务询盘`, `${brandName} · Business enquiry`))}" data-enquiry-file="${esc(brand.en)}-enquiry.txt">
-          <div class="form-grid">
-            <label>${t('姓名','Name')} <span aria-hidden="true">*</span><input name="name" autocomplete="name" maxlength="100" required></label>
-            <label>${t('电子邮箱','Email')} <span aria-hidden="true">*</span><input name="email" type="email" autocomplete="email" maxlength="200" required></label>
-            <label>${t('公司名称','Company')}<input name="company" autocomplete="organization" maxlength="140"></label>
-            <label>${t('需求类型','Enquiry type')} <span aria-hidden="true">*</span><select name="type" required><option value="">${t('请选择','Select a type')}</option>${optionList(c,types)}</select></label>
-            <label>${t('关联产品','Related product')}<select name="product"><option value="">${t('暂未确定','Undecided')}</option><optgroup label="${pick(contentStatus.production)}">${optionList(c,productionNames)}</optgroup><optgroup label="${t('选型示例','Selection examples')}">${optionList(c,productNames)}</optgroup></select></label>
-            <label>${t('应用场景','Application')}<select name="use"><option value="">${t('暂未确定','Undecided')}</option>${optionList(c,applications)}</select></label>
-            <label>${t('预计用量 / 数量','Expected volume / quantity')}<input name="quantity" maxlength="100"></label>
-            <label>${t('关联主题','Related topic')}<input name="topic" maxlength="120"></label>
-            <label class="form-wide">${t('需求说明','Requirements')} <span aria-hidden="true">*</span><textarea name="message" rows="5" maxlength="3000" required placeholder="${t('例如目标规格、工艺条件、交付地点或样品需求','For example: specifications, process conditions, destination or sample needs')}"></textarea></label>
-          </div>
-          <button class="button button-solid" type="submit" disabled>${t('生成询盘草稿','Create enquiry draft')}${icon('right')}</button>
-          <noscript><p>${t('请启用 JavaScript 生成草稿。','Enable JavaScript to create a draft.')}</p></noscript>
-        </form>
-      </section>
-    </div>
-    <dialog id="draft-dialog" class="draft-dialog" aria-labelledby="draft-title">
-      <div class="dialog-top"><h2 id="draft-title">${t('询盘草稿','Enquiry draft')}</h2><button class="icon-button" type="button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
-      <p>${t('草稿已在当前页面生成，尚未发送。','Your draft was created on this page and has not been sent.')}</p>
-      <textarea aria-label="${t('询盘草稿','Enquiry draft')}" id="draft-text" rows="10" readonly></textarea>
-      <div class="actions"><button type="button" class="button button-solid" data-copy>${t('复制草稿','Copy draft')}</button><button type="button" class="button button-outline" data-download>${t('下载 TXT','Download TXT')}</button>${brand.email?`<a class="button button-outline" data-send>${t('打开邮件应用','Open email app')}</a>`:''}</div>
-      <p class="muted draft-status" aria-live="polite"></p>
-    </dialog>
-    <script type="application/json" id="topic-index">${json(topics)}</script>`;
-}
-
 add('', ['从材料出发，让制造更进一步','Materials that take manufacturing further'], [`${brandName}聚焦塑料材料、保护膜、制品与技术服务。`,`${brand.en} focuses on plastic materials, protective films, parts and technical services.`],home);
-add('products',titles.products,descriptions.products,c=>catalog(c));
+add('products',titles.products,descriptions.products,productShowcase);
+add(selectionCatalog,selectionCatalogTitle,selectionCatalogDescription,c=>catalog(c),[['products',labels.products]]);
+add(selectionResultsRoute,selectionResultsTitle,selectionCatalogDescription,c=>catalog(c),[['products',labels.products]]);
 for(const [id,d] of pairs(categories)) add(`products/${id}`,d.slice(0,2),d.slice(2,4),c=>catalog(c,id),[['products',labels.products]]);
 for(const p of products) add(productLink(p.id),p.name,p.intro,c=>productDetail(c,p),[['products',labels.products],[`products/${p.category}`,categories[p.category].slice(0,2)]]);
 for(const product of productionProducts) add(productLink(product.id),product.name,product.intro,c=>productionDetail(c,product),[['products',labels.products],[`products/${product.category}`,categories[product.category].slice(0,2)]]);
-add('applications',titles.applications,descriptions.applications,applicationsPage);
+add('applications',titles.applications,descriptions.applications,applicationLandingPage);
+add(industrialSupportRoute,industrialSupportTitle,industrialSupportDescription,applicationLandingPage);
 for(const [id,d] of pairs(applications)) add(appLink(id),d.slice(0,2),d.slice(2,4),c=>applicationDetail(c,id,d),[['applications',labels.applications]]);
-add('manufacturing',titles.manufacturing,descriptions.manufacturing,manufacturingPage);
-add(laboratoryRoute,laboratoryTitle,laboratoryDescription,laboratoryPage,[['manufacturing',labels.manufacturing]]);
-add('services',titles.services,descriptions.services,servicesPage);
+add(workflowRoute,workflowTitle,descriptions.workflow,workflowPage);
+add(researchRoute,researchTitle,descriptions.research,researchPage);
+add(laboratoryRoute,laboratoryTitle,laboratoryDescription,laboratoryPage,[[researchRoute,researchTitle]]);
 add('about',titles.about,descriptions.about,aboutPage);
+add(aboutHistoryRoute,aboutSectionTitles.story,aboutHistoryDescription,aboutHistoryPage,[['about',titles.about]]);
+add(aboutRegistrationRoute,aboutRegistrationTitle,aboutRegistrationDescription,aboutRegistrationPage,[['about',titles.about]]);
 add('insights',titles.insights,descriptions.insights,insightPage);
+add(industryNewsRoute,industryNewsArchiveTitle,industryNewsArchiveDescription,industryNewsPage,[['insights',titles.insights]]);
 for(const [id,d] of pairs(articles)) add(`insights/${id}`,d.slice(2,4),d.slice(4,6),c=>articlePage(c,d),[['insights',labels.insights]]);
 add('careers',titles.careers,descriptions.careers,careersPage);
 add(resumeRoute,resumeTitle,resumeDescription,resumePage,[['careers',labels.careers]]);
-add('contact',titles.contact,descriptions.contact,contactPage);
+
+function aboutLegacyNavigation(c) {
+  const anchors = {
+    story:`${aboutHistoryRoute}#story`,
+    'about-credentials-title':`${aboutHistoryRoute}#about-credentials-title`,
+    'filing-title':`${aboutHistoryRoute}#filing-title`,
+    'registration-title':`${aboutRegistrationRoute}#registration-title`,
+    'business-scope':`${aboutRegistrationRoute}#business-scope`,
+    'registered-scope-title':`${aboutRegistrationRoute}#registered-scope-title`,
+    'company-news':'insights#industry-news',
+    'join-polyfine':'careers#roles',
+  };
+  for (const {year} of aboutMilestones(c)) {
+    const anchor = `milestone-${year}`;
+    anchors[anchor] = anchors[`year-${year}`] = `${aboutHistoryRoute}#${anchor}`;
+  }
+  return movedSectionNavigation(c,anchors);
+}
+
+function movedSectionNavigation(c,anchors) {
+  const destinations = Object.fromEntries(pairs(anchors).map(([anchor,route])=>[anchor,c.link(route)]));
+  return `<script>
+{
+  const movedSections = ${json(destinations)};
+  function openMovedSection() {
+    const anchor = location.hash.slice(1);
+    if (!Object.hasOwn(movedSections, anchor)) return;
+    const target = new URL(movedSections[anchor], location.href);
+    target.search = location.search;
+    location.replace(target.href);
+  }
+  openMovedSection();
+  window.addEventListener('hashchange', openMovedSection);
+}
+</script>`;
+}
+
+function manufacturingLegacyNavigation(c) {
+  const anchors = [
+    'lab-equipment', 'manufacturing-lab-title', 'manufacturing-resources-title', 'research-projects',
+    'public-patents', 'research-projects-title', 'public-patents-title', 'research-methods-title',
+    ...researchProjectGroups.map((_,index)=>`research-project-${index + 1}`),
+    ...researchTestMethods.map((_,index)=>`research-method-${index + 1}`),
+  ];
+  return movedSectionNavigation(c,Object.fromEntries(anchors.map(anchor=>[anchor,`${researchRoute}#${anchor}`])));
+}
 
 function canonical(path,lang) { return new URL(outputPath(path,lang).replace(/index\.html$/, ''),hosting).href; }
 function pageDocument(route, lang, page) {
@@ -964,7 +1407,7 @@ function pageDocument(route, lang, page) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${esc(c.pick(page.desc))}">
 <meta name="robots" content="${indexable?'index, follow':'noindex, nofollow'}">
-<meta name="theme-color" content="#fbf0f4">
+<meta name="theme-color" content="#f7f1f4">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(brandName)}">
 <meta property="og:title" content="${esc(title)}">
@@ -976,7 +1419,21 @@ function pageDocument(route, lang, page) {
 <link rel="alternate" hreflang="en" href="${esc(canonical(route,'en'))}">
 <link rel="icon" href="${c.asset('favicon.svg')}" type="image/svg+xml">
 <link rel="stylesheet" href="${c.asset('site.css')}">
-<script src="${c.asset('site.js')}" defer></script>
+<link rel="expect" href="#${route?'page-intro':'hero-slide-1'}" blocking="render" media="(prefers-reduced-motion: no-preference)">
+${route==='products'?`<script>
+{
+  const params = new URLSearchParams(location.search);
+  const filters = ['q', 'family', 'material', 'use', 'process', 'property', 'adhesion', 'featured'];
+  if (filters.some(key => params.has(key) || params.has(key + '-text'))) {
+    location.replace(${json(c.link(selectionCatalog))} + location.search + location.hash);
+  }
+}
+</script>`:''}
+${route==='about'?aboutLegacyNavigation(c):''}
+${route===workflowRoute?manufacturingLegacyNavigation(c):''}
+${route==='applications'?movedSectionNavigation(c,Object.fromEntries(industrialApplicationIds.map(id=>[id,`${industrialSupportRoute}#${id}`]))):''}
+${publicContact?`<script id="static-website-config" type="application/json">${json(publicContact)}</script>`:''}
+<script src="${c.asset('site.js')}" defer></script>${route===aboutHistoryRoute?`\n<script src="${c.asset('about-timeline.js')}" defer></script>`:''}
 <title>${esc(title)}</title>
 </head>
 <body id="top"${route ? '' : ' class="home-page"'}>
@@ -985,15 +1442,51 @@ ${header(c)}<main id="main" tabindex="-1">${page.render(c)}</main>${footer(c)}
 }
 for(const [route,page] of routes) {
   for(const lang of ['zh','en']) {
-    const file='dist/'+outputPath(route,lang);
+    const file=`${outputDir}/${outputPath(route,lang)}`;
     mkdirSync(dirname(file),{recursive:true});
     writeFileSync(file,pageDocument(route,lang,page));
   }
 }
-for(const file of ['site.css','site.js','favicon.svg','polyfine-logo-original.png']) copyFileSync('src/'+file,'dist/assets/'+file);
-for (const filename of new Set([...Object.values(imageFiles),...Object.values(applicationImages),...Object.keys(applications).map(applicationDetailImage),...productionProducts.flatMap(product=>Object.values(product.photos)),...laboratoryDevices.map(({id,image})=>laboratoryImage(id,image))])) {
-  if (!readFileSync('dist/assets/'+filename).length) throw new Error(`Empty image: ${filename}`);
+function writeRedirect(c,destination,title) {
+  const file=`${outputDir}/${outputPath(c.route,c.lang)}`;
+  const href=c.link(destination);
+  mkdirSync(dirname(file),{recursive:true});
+  writeFileSync(file,`<!doctype html>
+<html lang="${c.t('zh-CN','en')}"><head><meta charset="utf-8">
+<meta name="robots" content="noindex, follow">
+<meta http-equiv="refresh" content="0; url=${esc(href)}">
+<link rel="canonical" href="${esc(canonical(destination.split('#')[0],c.lang))}">
+<title>${esc(c.pick(title))}</title>
+<script>location.replace(${json(href)});</script></head>
+<body><a href="${esc(href)}">${esc(c.pick(title))}</a></body></html>`);
 }
-writeFileSync('dist/robots.txt',`User-agent: *\n${indexable?'Allow: /':'Disallow: /'}\n${indexable?'Sitemap: '+new URL('sitemap.xml',hosting)+'\n':''}`);
-writeFileSync('dist/sitemap.xml',`<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...routes.keys()].flatMap(route=>['zh','en'].map(lang=>`<url><loc>${esc(canonical(route,lang))}</loc></url>`)).join('')}</urlset>\n`);
+
+for (const lang of ['zh','en']) {
+  writeRedirect(context('contact',lang),'about#contact',labels.contact);
+
+  const c=context('services',lang);
+  const file=`${outputDir}/${outputPath('services',lang)}`;
+  const destination=c.link(collaborationRoute);
+  const legacySections={selection:'workflow-selection',development:'workflow-sampling',support:'workflow-validation',trade:'workflow-selection'};
+  mkdirSync(dirname(file),{recursive:true});
+  writeFileSync(file,`<!doctype html>
+<html lang="${c.t('zh-CN','en')}"><head><meta charset="utf-8">
+<meta name="robots" content="noindex, follow">
+<link rel="canonical" href="${esc(canonical('manufacturing',lang))}">
+<title>${esc(c.pick(manufacturingLabel))}</title>
+<script>
+  const legacySections = ${json(legacySections)};
+  const anchor = location.hash.slice(1);
+  location.replace(Object.hasOwn(legacySections,anchor)
+    ? ${json(c.link('manufacturing'))} + '#' + legacySections[anchor]
+    : ${json(destination)});
+</script></head>
+<body><a href="${esc(destination)}">${esc(c.pick(manufacturingLabel))}</a></body></html>`);
+}
+for(const file of ['site.css','site.js','about-timeline.js','favicon.svg','polyfine-logo-original.png']) copyFileSync('src/'+file,`${assetsDir}/${file}`);
+for (const filename of new Set([...Object.values(imageFiles),...Object.values(applicationImages),...Object.keys(applications).map(applicationDetailImage),...productionProducts.flatMap(product=>Object.values(product.photos)),...laboratoryDevices.map(({id,image})=>laboratoryImage(id,image))])) {
+  if (!readFileSync(`${assetsDir}/${filename}`).length) throw new Error(`Empty image: ${filename}`);
+}
+writeFileSync(`${outputDir}/robots.txt`,`User-agent: *\n${indexable?'Allow: /':'Disallow: /'}\n${indexable?'Sitemap: '+new URL('sitemap.xml',hosting)+'\n':''}`);
+writeFileSync(`${outputDir}/sitemap.xml`,`<?xml version="1.0" encoding="utf-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...routes.keys()].flatMap(route=>['zh','en'].map(lang=>`<url><loc>${esc(canonical(route,lang))}</loc></url>`)).join('')}</urlset>\n`);
 console.log(`Built ${routes.size} routes in both languages.`);

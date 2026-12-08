@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聚美官网 · 双端预览</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; overflow: hidden; color: #302831; background: #f5f1f3; font: 14px system-ui, sans-serif; }
+  .comparison { display: grid; grid-template-columns: minmax(0, 1fr) 18px var(--mobile-width, 390px); height: 100%; }
+  section { display: grid; grid-template-rows: 44px minmax(0, 1fr); min-width: 0; }
+  header { display: flex; align-items: center; gap: .6rem; padding: 0 14px; white-space: nowrap; }
+  header span { font-variant-numeric: tabular-nums; color: #6c5864; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+  .desktop-view { position: relative; overflow: hidden; }
+  .desktop-view iframe { position: absolute; top: 0; left: 0; transform-origin: top left; }
+  .divider { display: grid; place-items: center; background: #eee7eb; cursor: ew-resize; touch-action: none; user-select: none; }
+  .divider::after { content: ''; width: 5px; height: 34px; border-inline: 1px solid #a17d8c; }
+  .divider:hover, .divider:focus-visible, .is-dragging .divider { background: #e8d5de; }
+  .divider:focus-visible { outline: 2px solid #79465a; outline-offset: -2px; }
+  .is-dragging iframe { pointer-events: none; }
+</style>
+<main class="comparison" aria-label="聚美官网双端预览">
+  <section id="desktop" aria-label="电脑端">
+    <header><strong>电脑端</strong></header>
+    <div class="desktop-view"><iframe src="/products/" title="聚美官网电脑端"></iframe></div>
+  </section>
+  <div class="divider" role="separator" tabindex="0" aria-label="调整手机端宽度"
+    aria-orientation="vertical" aria-controls="mobile"></div>
+  <section id="mobile" aria-label="手机端">
+    <header><strong>手机端</strong><span class="width-label"></span></header>
+    <iframe src="/products/" title="聚美官网手机端"></iframe>
+  </section>
+</main>
+<script>
+  const comparison = document.querySelector('.comparison');
+  const desktopView = document.querySelector('.desktop-view');
+  const desktopFrame = desktopView.querySelector('iframe');
+  const mobileFrame = document.querySelector('#mobile iframe');
+  const params = new URLSearchParams(location.search);
+  if (params.get('view') === 'home') {
+    desktopFrame.src = mobileFrame.src = '/';
+  } else if (params.get('view') === 'finder') {
+    desktopFrame.src = mobileFrame.src = '/products/selection/';
+  } else if (params.get('view') === 'industrial') {
+    desktopFrame.src = mobileFrame.src = '/applications/industrial-support/';
+  } else if (params.get('view') === 'workflow') {
+    desktopFrame.src = mobileFrame.src = '/manufacturing/';
+  } else if (params.get('view') === 'research') {
+    desktopFrame.src = mobileFrame.src = '/manufacturing/research/';
+  } else if (params.get('view') === 'careers') {
+    desktopFrame.src = mobileFrame.src = '/careers/';
+  } else if (params.get('view') === 'news') {
+    desktopFrame.src = mobileFrame.src = '/insights/#industry-news';
+  } else if (params.get('view') === 'resume') {
+    desktopFrame.src = mobileFrame.src = '/careers/resume/?role=research';
+  } else if (params.get('view') === 'contact') {
+    desktopFrame.src = mobileFrame.src = '/about/#contact';
+    if (params.get('demo') === '1') {
+      for (const bar of comparison.querySelectorAll('header')) bar.append(' · 演示联系方式');
+    }
+  }
+  const divider = document.querySelector('.divider');
+  const widthLabel = document.querySelector('.width-label');
+  const desktopMinimum = 1200;
+  const initialWidth = 390;
+  let preferredWidth = initialWidth;
+  let dragOffset = 0;
+
+  function updateMobileWidth() {
+    const maximum = Math.max(1, Math.min(650, comparison.clientWidth - divider.offsetWidth - 360));
+    const minimum = Math.min(280, maximum);
+    const width = Math.max(minimum, Math.min(Math.round(preferredWidth), maximum));
+    comparison.style.setProperty('--mobile-width', width + 'px');
+    widthLabel.textContent = width + ' px';
+    divider.setAttribute('aria-valuemin', minimum);
+    divider.setAttribute('aria-valuemax', maximum);
+    divider.setAttribute('aria-valuenow', width);
+  }
+
+  new ResizeObserver(updateMobileWidth).observe(comparison);
+  new ResizeObserver(() => {
+    const frameWidth = Math.max(desktopMinimum, desktopView.clientWidth);
+    const scale = desktopView.clientWidth / frameWidth;
+    desktopFrame.style.width = frameWidth + 'px';
+    desktopFrame.style.height = Math.ceil(desktopView.clientHeight / (scale || 1)) + 'px';
+    desktopFrame.style.transform = 'scale(' + scale + ')';
+  }).observe(desktopView);
+
+  divider.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    dragOffset = event.clientX - comparison.getBoundingClientRect().right
+      + Number(divider.getAttribute('aria-valuenow'));
+    divider.setPointerCapture(event.pointerId);
+    comparison.classList.add('is-dragging');
+  });
+  divider.addEventListener('pointermove', event => {
+    if (!divider.hasPointerCapture(event.pointerId)) return;
+    preferredWidth = comparison.getBoundingClientRect().right - event.clientX + dragOffset;
+    updateMobileWidth();
+  });
+  divider.addEventListener('lostpointercapture', () => comparison.classList.remove('is-dragging'));
+  divider.addEventListener('keydown', event => {
+    const width = Number(divider.getAttribute('aria-valuenow'));
+    const nextWidths = {
+      ArrowLeft: width + 10,
+      ArrowRight: width - 10,
+      Home: Number(divider.getAttribute('aria-valuemin')),
+      End: Number(divider.getAttribute('aria-valuemax'))
+    };
+    if (!Object.hasOwn(nextWidths, event.key)) return;
+    event.preventDefault();
+    preferredWidth = nextWidths[event.key];
+    updateMobileWidth();
+  });
+  divider.addEventListener('dblclick', () => {
+    preferredWidth = initialWidth;
+    updateMobileWidth();
+  });
+  updateMobileWidth();
+</script>
+</html>

@@ -4,9 +4,16 @@ const normalize = (value) => String(value).normalize('NFKC').toLocaleLowerCase()
 const words = (value) => normalize(value).trim().split(/\s+/).filter(Boolean);
 const initialParams = new URLSearchParams(location.search);
 const media = matchMedia('(max-width: 1160px)');
-const hover = matchMedia('(hover: hover) and (pointer: fine)');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const jsonData = (id) => JSON.parse(document.getElementById(id).textContent);
+const mailtoHref = email => `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
+const siteBase = new URL('../', document.currentScript.src);
+const staticConfig = document.getElementById('static-website-config');
+const websiteConfig = staticConfig
+  ? Promise.resolve(JSON.parse(staticConfig.textContent))
+  : fetch(new URL('api/website-config', siteBase), {cache:'no-store', signal:AbortSignal.timeout(8000)})
+    .then(response => response.ok ? response.json() : null)
+    .catch(() => null);
 
 function setupHeaderScroll() {
   const masthead = document.querySelector('.masthead');
@@ -16,6 +23,8 @@ function setupHeaderScroll() {
   let target = 0;
   let frame = 0;
   let lastFrame = 0;
+  let navigationTimer = 0;
+  const scrollKeys = new Set(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ']);
 
   function easeUnit(value) {
     const fraction = Math.max(0, Math.min(1, value));
@@ -26,12 +35,12 @@ function setupHeaderScroll() {
     const collapseDistance = Math.max(280, Math.min(440, innerHeight * .48));
     distance = Math.max(1, Math.min(scrollable, collapseDistance));
   }
-  function readTarget() {
+  function updateTarget() {
     const fraction = window.scrollY / distance;
-    return reduceMotion.matches ? Number(fraction >= .45) : easeUnit(fraction);
+    target = reduceMotion.matches ? Number(fraction >= .45) : easeUnit(fraction);
   }
   function paint() {
-    const merge = easeUnit((progress - .08) / .76);
+    const merge = easeUnit(progress / .68);
     masthead.style.setProperty('--header-collapse', progress.toFixed(4));
     masthead.style.setProperty('--header-merge', merge.toFixed(4));
   }
@@ -40,6 +49,16 @@ function setupHeaderScroll() {
     frame = 0;
     progress = target;
     paint();
+  }
+  function releaseNavigationHold() {
+    window.clearTimeout(navigationTimer);
+    navigationTimer = 0;
+  }
+  function holdForNavigation() {
+    target = progress;
+    settle();
+    window.clearTimeout(navigationTimer);
+    navigationTimer = window.setTimeout(releaseNavigationHold, 140);
   }
   function animate(now) {
     const elapsed = Math.max(0, now - lastFrame);
@@ -53,7 +72,12 @@ function setupHeaderScroll() {
     frame = requestAnimationFrame(animate);
   }
   function update() {
-    target = readTarget();
+    if (navigationTimer) {
+      // Keep the current header while native anchor or history scrolling settles.
+      holdForNavigation();
+      return;
+    }
+    updateTarget();
     if (reduceMotion.matches) {
       if (progress !== target) settle();
     } else if (!frame && progress !== target) {
@@ -63,14 +87,20 @@ function setupHeaderScroll() {
   }
   function restore() {
     measureDistance();
-    target = readTarget();
-    settle();
+    holdForNavigation();
   }
   window.addEventListener('scroll', update, { passive: true });
-  window.addEventListener('resize', () => { measureDistance(); update(); }, { passive: true });
+  window.addEventListener('resize', measureDistance, { passive: true });
   window.addEventListener('pageshow', restore);
-  reduceMotion.addEventListener('change', restore);
+  window.addEventListener('hashchange', holdForNavigation);
+  window.addEventListener('wheel', releaseNavigationHold, { passive: true });
+  window.addEventListener('touchmove', releaseNavigationHold, { passive: true });
+  window.addEventListener('keydown', event => {
+    if (scrollKeys.has(event.key) && !event.target.closest?.('input, textarea, select, [contenteditable]')) releaseNavigationHold();
+  });
+  reduceMotion.addEventListener('change', update);
   restore();
+  return holdForNavigation;
 }
 
 function setupNavigation() {
@@ -79,42 +109,22 @@ function setupNavigation() {
   const toggle = header.querySelector('[data-menu-toggle]');
   const backdrop = header.querySelector('.navigation-backdrop');
   const groups = [...nav.querySelectorAll('.nav-group')];
-  const hoverOpenDelay = 200;
-  const hoverSwitchDelay = 120;
-  const hoverCloseDelay = 380;
-  const hoverChoiceDelay = 140;
-  let pinned = null;
-  let openTimer;
-  let leaveTimer;
-  let choiceTimer;
 
-  function cancelHoverTimers() {
-    clearTimeout(openTimer);
-    clearTimeout(leaveTimer);
-    clearTimeout(choiceTimer);
-  }
-  function canHover(event) {
-    return !media.matches && hover.matches && event.pointerType !== 'touch';
-  }
-
-  function updateBackdrop() {
-    backdrop.hidden = !nav.classList.contains('is-open') && !groups.some(group => group.open);
+  function isNavigationOpen() {
+    return nav.classList.contains('is-open') || groups.some(group => group.open);
   }
   function openGroup(active) {
     for (const group of groups) group.open = group === active;
-    updateBackdrop();
   }
   function setMobile(open) {
     nav.classList.toggle('is-open', open);
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', open ? t('关闭菜单','Close menu') : t('打开菜单','Open menu'));
-    updateBackdrop();
+    backdrop.hidden = !open;
   }
   function dismiss(restoreFocus = false) {
     const open = groups.find(group => group.open);
     const wasMobile = nav.classList.contains('is-open');
-    cancelHoverTimers();
-    pinned = null;
     openGroup(null);
     setMobile(false);
     if (restoreFocus) (wasMobile ? toggle : open?.querySelector('summary'))?.focus();
@@ -123,79 +133,38 @@ function setupNavigation() {
   backdrop.addEventListener('click', () => dismiss(true));
   media.addEventListener('change', () => dismiss());
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    cancelHoverTimers();
-    if (backdrop.hidden) return;
+    if (event.key !== 'Escape' || !isNavigationOpen()) return;
     event.preventDefault();
     dismiss(true);
   });
-  document.addEventListener('focusin', (event) => {
-    if (!backdrop.hidden && !header.contains(event.target)) dismiss();
-  });
+  function dismissOutside(event) {
+    if (isNavigationOpen() && !header.contains(event.target)) dismiss();
+  }
+  document.addEventListener('focusin', dismissOutside);
+  document.addEventListener('click', dismissOutside);
   nav.addEventListener('click', (event) => {
     if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.target.closest('a')) dismiss();
   });
-  header.querySelectorAll('[data-open]').forEach(button => button.addEventListener('click', () => dismiss()));
+  header.querySelectorAll('[data-open], [data-contact-trigger]').forEach(button => button.addEventListener('click', () => dismiss()));
 
   for (const group of groups) {
     const summary = group.querySelector('summary');
-    const panel = group.querySelector('.mega');
     summary.addEventListener('click', (event) => {
       event.preventDefault();
-      cancelHoverTimers();
-      const closing = group.open && (pinned === group || media.matches || !hover.matches || event.detail === 0);
-      pinned = closing ? null : group;
-      openGroup(pinned);
-    });
-    group.addEventListener('pointerenter', (event) => {
-      if (!canHover(event)) return;
-      cancelHoverTimers();
-      if (group.open) return;
-      const delay = groups.some(candidate => candidate.open) ? hoverSwitchDelay : hoverOpenDelay;
-      openTimer = setTimeout(() => {
-        pinned = null;
-        openGroup(group);
-      }, delay);
-    });
-    group.addEventListener('pointerleave', (event) => {
-      if (!canHover(event)) return;
-      cancelHoverTimers();
-      if (pinned) return;
-      leaveTimer = setTimeout(() => {
-        const open = groups.find(candidate => candidate.open);
-        if (open && !open.matches(':hover') && !open.contains(document.activeElement)) openGroup(null);
-      }, hoverCloseDelay);
-    });
-    panel.querySelectorAll('[data-menu-choice]').forEach((choice) => {
-      function select() {
-        const active = panel.querySelector('[data-menu-active]');
-        if (active === choice) return;
-        active?.removeAttribute('data-menu-active');
-        panel.querySelector('[data-menu-panel]:not([hidden])')?.setAttribute('hidden', '');
-        choice.setAttribute('data-menu-active', '');
-        document.getElementById(choice.getAttribute('aria-controls')).hidden = false;
-      }
-      choice.addEventListener('focus', () => {
-        clearTimeout(choiceTimer);
-        select();
-      });
-      choice.addEventListener('pointerenter', (event) => {
-        if (!canHover(event)) return;
-        clearTimeout(choiceTimer);
-        choiceTimer = setTimeout(() => {
-          if (group.open) select();
-        }, hoverChoiceDelay);
-      });
-      choice.addEventListener('pointerleave', () => clearTimeout(choiceTimer));
+      openGroup(group.open ? null : group);
     });
   }
 }
 
-function setupSectionScroll() {
+function setupSectionScroll(holdHeader) {
   const root = document.documentElement;
   document.addEventListener('click', event => {
-    if (event.defaultPrevented || reduceMotion.matches || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    if (!event.target.closest('a[href^="#"]:not(.skip)')) return;
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]:not(.skip):not([download])');
+    if (!link?.hash || (link.target && link.target !== '_self')) return;
+    if (link.origin !== location.origin || link.pathname !== location.pathname || link.search !== location.search) return;
+    holdHeader();
+    if (reduceMotion.matches) return;
     root.classList.add('scroll-to-section');
     requestAnimationFrame(() => root.classList.remove('scroll-to-section'));
   });
@@ -218,6 +187,83 @@ function setupDialogs() {
       if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
     });
   }
+}
+
+function setupContact() {
+  const dialog = document.getElementById('contact-dialog');
+  const triggers = [...document.querySelectorAll('[data-contact-trigger]')];
+  const telephone = dialog.querySelector('.contact-telephone');
+  const call = dialog.querySelector('.contact-call');
+  const number = telephone.querySelector('bdi');
+  const emailAddress = dialog.querySelector('.contact-email');
+  const sendMail = dialog.querySelector('.contact-mail');
+  const compact = matchMedia('(max-width: 650px)');
+  const menuToggle = document.querySelector('[data-menu-toggle]');
+  let opener;
+
+  function position() {
+    if (!dialog.open || compact.matches) return;
+    const {clientWidth, clientHeight} = document.documentElement;
+    const anchor = opener?.getBoundingClientRect();
+    const {width, height} = dialog.getBoundingClientRect();
+    const edge = 16;
+    const gap = 10;
+    const left = (anchor?.right ?? clientWidth) - width;
+    const below = (anchor?.bottom ?? edge) + gap;
+    const top = below + height <= clientHeight - edge ? below : (anchor?.top ?? clientHeight) - gap - height;
+    dialog.style.setProperty('--contact-left', `${Math.max(edge, Math.min(left, clientWidth - width - edge))}px`);
+    dialog.style.setProperty('--contact-top', `${Math.max(edge, Math.min(top, clientHeight - height - edge))}px`);
+  }
+
+  function open(trigger) {
+    if (dialog.open || (call.hidden && sendMail.hidden)) return;
+    opener = trigger?.getClientRects().length ? trigger : menuToggle;
+    dialog.showModal();
+    position();
+  }
+
+  triggers.forEach(trigger => trigger.addEventListener('click', () => open(trigger)));
+  dialog.addEventListener('close', () => opener?.focus({preventScroll:true}));
+  window.addEventListener('resize', position);
+
+  function loadContact(config) {
+    if (!config) return;
+    const {phone, email} = config;
+    if (phone) {
+      const domestic = phone[0] !== '+';
+      const href = `tel:${domestic ? '+86' : ''}${phone}`;
+      telephone.href = href;
+      call.href = href;
+      number.textContent = domestic
+        ? phone.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1 $2 $3')
+        : phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1 $2 $3');
+    } else {
+      telephone.removeAttribute('href');
+      call.removeAttribute('href');
+      number.textContent = '';
+    }
+    if (email) {
+      const href = mailtoHref(email);
+      emailAddress.href = href;
+      sendMail.href = href;
+    } else {
+      emailAddress.removeAttribute('href');
+      sendMail.removeAttribute('href');
+    }
+    emailAddress.querySelector('bdi').textContent = email;
+    dialog.querySelector('[data-contact-phone]').hidden = call.hidden = !phone;
+    dialog.querySelector('[data-contact-email]').hidden = sendMail.hidden = !email;
+    const available = Boolean(phone || email);
+    if (!available && dialog.open) dialog.close();
+    if (available && dialog.open) position();
+    triggers.forEach(trigger => { (trigger.closest('.footer-nav li') ?? trigger).hidden = !available; });
+    if (available && location.hash === '#contact') {
+      open(triggers.find(trigger => trigger.getClientRects().length));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+
+  websiteConfig.then(loadContact);
 }
 
 function setupSearch() {
@@ -260,7 +306,6 @@ function setupHero() {
   const status = hero.querySelector('.hero-status');
   const indicators = [...hero.querySelectorAll('[data-select-slide]')];
   const play = hero.querySelector('[data-play]');
-  const advisor = document.querySelector('.advisor-trigger');
   let index = 0;
   let progress;
   let running = !reduceMotion.matches;
@@ -325,7 +370,6 @@ function setupHero() {
   document.addEventListener('visibilitychange', schedule);
   new IntersectionObserver(([entry]) => {
     visible = entry.intersectionRatio >= .35;
-    advisor.hidden = visible;
     schedule();
   }, { threshold: .35 }).observe(hero);
   setPlaying(running);
@@ -513,6 +557,9 @@ function setupCatalogue() {
   const rows = [...document.querySelectorAll('[data-product]')];
   const resultsTitle = document.getElementById('results-title');
   const count = document.querySelector('[data-result-count]');
+  const previewLimit = Number(document.getElementById('material-selection').dataset.previewLimit) || Infinity;
+  const resultsLink = document.querySelector('[data-results-link]');
+  const filterSummary = form.querySelector('[data-filter-summary]');
   const activeFilters = document.querySelector('[data-active-filters]');
   const empty = document.querySelector('[data-no-products]');
   const compareButton = document.querySelector('.compare-open');
@@ -533,8 +580,9 @@ function setupCatalogue() {
   const comboTemplate = document.getElementById('catalog-combobox');
   const comboboxes = new Map(controls.filter(control => control.type === 'select-one')
     .map(select => [select.name, setupCatalogCombobox(select, comboTemplate)]));
-  if (moreFilters) moreFilters.open = [...moreFilters.querySelectorAll('select')]
-    .some(control => control.value || comboboxes.get(control.name).textFilter());
+  if (moreFilters) moreFilters.open = controls.some(control => moreFilters.contains(control) && (
+    control.type === 'checkbox' ? control.checked : control.value || comboboxes.get(control.name)?.textFilter()
+  ));
 
   function showActiveFilters(values) {
     const items = values.map(({name, label}) => {
@@ -551,14 +599,14 @@ function setupCatalogue() {
       return item;
     });
     activeFilters.replaceChildren(...items);
-    activeFilters.hidden = items.length === 0;
+    filterSummary.hidden = items.length === 0;
   }
   function updateComparison() {
     const selected = compareControls.filter(control => control.checked).map(control => catalog[control.dataset.compare]);
     compareCount.textContent = selected.length;
     compareCount.hidden = selected.length === 0;
     compareButton.disabled = selected.length < 2;
-    compareStatus.textContent = selected.length === 3 ? t('已选 3 个示例，可取消其中一项再添加。','Three examples selected. Deselect one before adding another.') : '';
+    compareStatus.textContent = selected.length === 3 ? t('已选 3 项，可取消其中一项再添加。','Three options selected. Deselect one before adding another.') : '';
     compareControls.forEach(control => { control.disabled = selected.length >= 3 && !control.checked; });
     const headings = compareTable.tHead;
     const body = compareTable.tBodies[0];
@@ -585,6 +633,7 @@ function setupCatalogue() {
       ['property', t('性能方向','Selection property')], ['adhesion',t('粘性','Adhesion')],
     ];
     for (const [key, label] of fields) {
+      if (key === 'code' && selected.every(item => !item.code)) continue;
       const row = body.insertRow();
       heading(row, label, 'row');
       for (const item of selected) row.insertCell().textContent = item[key] || '—';
@@ -617,20 +666,28 @@ function setupCatalogue() {
         const rowValues = row.dataset[name].split(' ');
         return optionValues ? rowValues.some(option => optionValues.has(option)) : rowValues.includes(value);
       });
-      row.hidden = !isMatch;
-      if (isMatch) matches++;
-      else {
-        const control = row.querySelector('[data-compare]');
-        if (control) control.checked = false;
-      }
+      const control = row.querySelector('[data-compare]');
+      if (isMatch && control) matches++;
+      row.hidden = !isMatch || Boolean(control && matches > previewLimit);
+      if (row.hidden && control) control.checked = false;
     }
+    const shortened = matches > previewLimit;
     empty.hidden = matches > 0;
-    count.textContent = t(`共 ${matches} 个条目`, `${matches} ${matches === 1 ? 'entry' : 'entries'}`);
+    count.textContent = shortened
+      ? t(`显示 ${previewLimit} 项，共 ${matches} 项`, `Showing ${previewLimit} of ${matches}`)
+      : t(`${matches} 项`, `${matches} ${matches === 1 ? 'option' : 'options'}`);
     showActiveFilters(formValues);
     updateComparison();
+    const search = new URLSearchParams(formValues.map(({parameter,value}) => [parameter,value])).toString();
+    if (resultsLink) {
+      const destination = new URL(resultsLink.href);
+      destination.search = search;
+      resultsLink.href = destination.href;
+      resultsLink.hidden = Number.isFinite(previewLimit) && !shortened;
+    }
     if (updateUrl) {
       const url = new URL(location.href);
-      url.search = new URLSearchParams(formValues.map(({parameter,value}) => [parameter,value])).toString();
+      url.search = search;
       try { history.replaceState(null, '', url); } catch {
         // Some file viewers disallow history updates. Filters remain usable.
       }
@@ -647,7 +704,12 @@ function setupCatalogue() {
   form.addEventListener('submit', event => { event.preventDefault(); filter(); });
   form.addEventListener('reset', () => {
     for (const combo of comboboxes.values()) combo.clearQuery();
-    requestAnimationFrame(() => filter());
+    const trigger = document.activeElement;
+    const restoreFocus = trigger?.matches('.catalog-reset, [data-no-products] button');
+    requestAnimationFrame(() => {
+      filter();
+      if (restoreFocus && [trigger, document.body].includes(document.activeElement)) keyword.focus({preventScroll:true});
+    });
   });
   activeFilters.addEventListener('click', event => {
     const button = event.target.closest('[data-clear-filter]');
@@ -668,32 +730,115 @@ function setupCatalogue() {
   filter(false);
 }
 
+function setupDisclosures() {
+  const buttons = [...document.querySelectorAll('.disclosure-toggle')];
+  const sectionSelector = '.manufacturing-overview-section, .manufacturing-resource';
+  const hasLinkedSections = document.querySelector(sectionSelector);
+  if (!buttons.length && !hasLinkedSections) return;
+  const compact = matchMedia('(max-width: 760px)');
+  const disclosures = buttons.map(button => ({
+    button,
+    label: button.previousElementSibling,
+    panel: document.getElementById(button.getAttribute('aria-controls')),
+    always: button.closest('[data-disclosure]').dataset.disclosure === 'always',
+  }));
+  function updateLayout() {
+    for (const {button, label, panel, always} of disclosures) {
+      const collapsible = always || compact.matches;
+      button.hidden = !collapsible;
+      label.hidden = collapsible;
+      panel.hidden = collapsible && button.getAttribute('aria-expanded') !== 'true';
+    }
+  }
+  for (const {button, panel} of disclosures) {
+    button.addEventListener('click', () => {
+      const expanded = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(expanded));
+      panel.hidden = !expanded;
+    });
+  }
+  function revealLinkedDisclosure() {
+    const target = document.getElementById(location.hash.slice(1));
+    const section = target?.closest(sectionSelector)
+      ?? target?.closest('.manufacturing-stage')?.querySelector('.manufacturing-overview-section');
+    const linked = section && disclosures.find(({button,panel}) => panel.contains(target) || button.closest('[data-disclosure]') === target);
+    const needsScroll = section && (!section.open || linked?.panel.hidden);
+    if (section) section.open = true;
+    linked?.button.setAttribute('aria-expanded','true');
+    updateLayout();
+    if (needsScroll) requestAnimationFrame(() => target.scrollIntoView());
+  }
+  compact.addEventListener('change', updateLayout);
+  window.addEventListener('hashchange', revealLinkedDisclosure);
+  if (hasLinkedSections) {
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a[href^="#"]');
+      if (link?.hash && link.hash === location.hash) revealLinkedDisclosure();
+    });
+  }
+  revealLinkedDisclosure();
+}
+
 function setupJobs() {
   const search = document.getElementById('career-search');
   if (!search) return;
-  const jobs = [...document.querySelectorAll('[data-job]')];
   const keyword = search.elements.q;
   const clear = search.querySelector('[data-job-clear]');
-  const filters = [...search.querySelectorAll('[data-job-type]')];
   const results = document.getElementById('roles');
   const resultsTitle = document.getElementById('career-results-title');
   const count = results.querySelector('[data-job-count]');
   const empty = results.querySelector('[data-job-empty]');
-  const searchable = jobs.map(job => [job, normalize(`${job.querySelector('.job-copy').textContent} ${job.dataset.jobKeywords}`)]);
-  let category = '';
+  const areas = [...results.querySelectorAll('.career-area')].map(button => ({
+    button,
+    panel: document.getElementById(button.getAttribute('aria-controls')),
+  }));
+  const jobs = [...results.querySelectorAll('[data-job]')];
+  const searchable = jobs.map(job => {
+    const area = document.getElementById(job.closest('.career-panel').getAttribute('aria-labelledby'));
+    const category = area.querySelector('.career-area-name').textContent;
+    const discipline = job.closest('.career-discipline').querySelector('h3').textContent;
+    const title = job.querySelector('.job-summary').textContent;
+    const details = [...job.querySelectorAll('.job-detail li')].map(item => item.textContent);
+    return [job, normalize([category, discipline, title, ...details, job.dataset.jobKeywords].join(' '))];
+  });
+  let hadQuery = false;
+
+  function setExpanded(area, expanded) {
+    area.button.setAttribute('aria-expanded', String(expanded));
+    area.panel.hidden = !expanded;
+  }
+
+  for (const area of areas) {
+    setExpanded(area, false);
+    area.button.addEventListener('click', () => {
+      const expand = area.panel.hidden;
+      for (const entry of areas) setExpanded(entry, entry === area && expand);
+    });
+  }
 
   function updateResults() {
     const terms = words(keyword.value);
+    const hasQuery = terms.length > 0;
     let matches = 0;
     for (const [job, text] of searchable) {
-      const visible = (!category || category === job.dataset.jobCategory) && terms.every(term => text.includes(term));
+      const visible = terms.every(term => text.includes(term));
       job.hidden = !visible;
       matches += Number(visible);
     }
-    for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.jobType === category));
+    for (const area of areas) {
+      const hasMatches = Boolean(area.panel.querySelector('[data-job]:not([hidden])'));
+      area.button.hidden = !hasMatches;
+      if (hasQuery || hadQuery) setExpanded(area, hasQuery && hasMatches);
+      for (const group of area.panel.querySelectorAll('.career-discipline')) {
+        group.hidden = !group.querySelector('[data-job]:not([hidden])');
+      }
+    }
+    hadQuery = hasQuery;
     clear.hidden = !keyword.value;
     empty.hidden = matches > 0;
-    const summary = t(`${matches} 个方向`, `${matches} ${matches === 1 ? 'path' : 'paths'}`);
+    const summary = hasQuery
+      ? t(`找到 ${matches} 个匹配岗位`, `${matches} matching ${matches === 1 ? 'role' : 'roles'}`)
+      : '';
     if (count.textContent !== summary) count.textContent = summary;
   }
 
@@ -705,10 +850,6 @@ function setupJobs() {
     resultsTitle.focus({preventScroll:true});
     results.scrollIntoView({behavior:reduceMotion.matches?'instant':'smooth'});
   });
-  for (const filter of filters) filter.addEventListener('click', () => {
-    category = filter.dataset.jobType;
-    updateResults();
-  });
   clear.addEventListener('click', () => {
     keyword.value = '';
     keyword.focus();
@@ -716,7 +857,6 @@ function setupJobs() {
   });
   empty.querySelector('[data-job-reset]').addEventListener('click', () => {
     keyword.value = '';
-    category = '';
     resultsTitle.focus({preventScroll:true});
     updateResults();
   });
@@ -724,8 +864,16 @@ function setupJobs() {
   updateResults();
 
   function showTarget() {
-    const target = jobs.find(job => location.hash === '#' + job.id);
-    if (target) location.replace(target.querySelector('.job-action').href);
+    const targetId = location.hash.slice(1);
+    const target = jobs.find(job => job.id === targetId);
+    const panelId = target?.closest('.career-panel')?.id ?? targetId;
+    const area = areas.find(entry => entry.panel.id === panelId);
+    if (!area) return;
+    keyword.value = '';
+    updateResults();
+    for (const entry of areas) setExpanded(entry, entry === area);
+    if (target) target.open = true;
+    (target ?? area.button).scrollIntoView({behavior:'instant', block:'start'});
   }
   window.addEventListener('hashchange', showTarget);
   showTarget();
@@ -780,18 +928,19 @@ function setupResumeContactField(form, field, {emptyMessage, formatMessage, isVa
 
 function setupResumeAttachmentDrop(panel, attachment, onDrop) {
   panel.addEventListener('dragover', event => {
-    if (attachment.disabled || !event.dataTransfer.types.includes('Files')) return;
+    if (!event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    panel.classList.add('is-dragging');
+    event.dataTransfer.dropEffect = attachment.disabled ? 'none' : 'copy';
+    panel.classList.toggle('is-dragging', !attachment.disabled);
   });
   panel.addEventListener('dragleave', event => {
     if (!panel.contains(event.relatedTarget)) panel.classList.remove('is-dragging');
   });
   panel.addEventListener('drop', event => {
     panel.classList.remove('is-dragging');
-    if (attachment.disabled || !event.dataTransfer.types.includes('Files')) return;
+    if (!event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
+    if (attachment.disabled) return;
     const {files} = event.dataTransfer;
     if (files.length) onDrop(files);
   });
@@ -812,10 +961,10 @@ function setupResumeManual(form, panel) {
   for (const section of panel.querySelectorAll('.resume-record-section')) {
     const list = section.querySelector('.resume-record-list');
     const template = section.querySelector('template');
-    const add = section.querySelector('[data-add-resume-record]');
     const title = section.querySelector('legend').textContent.trim();
     let nextRecord = 2;
-    add.addEventListener('click', () => {
+    list.addEventListener('click', event => {
+      if (!event.target.closest('[data-add-resume-record]')) return;
       const record = template.content.firstElementChild.cloneNode(true);
       const fields = record.querySelectorAll('input, select, textarea');
       const error = record.querySelector('.resume-field-error');
@@ -831,7 +980,7 @@ function setupResumeManual(form, panel) {
       const remove = event.target.closest('[data-remove-resume-record]');
       if (!remove) return;
       remove.closest('[data-resume-extra]').remove();
-      add.focus();
+      list.lastElementChild.querySelector('[data-add-resume-record]').focus();
     });
     form.addEventListener('reset', () => {
       for (const record of list.querySelectorAll('[data-resume-extra]')) record.remove();
@@ -878,6 +1027,9 @@ function setupResume() {
   const form = document.getElementById('resume-form');
   if (!form) return;
   const status = form.querySelector('.resume-status');
+  const submit = form.querySelector('button[type=submit]');
+  let available = false;
+  let sending = false;
   const role = form.elements.role;
   const name = form.elements.name;
   const attachment = form.elements.attachment;
@@ -893,10 +1045,13 @@ function setupResume() {
   const removeAttachment = form.querySelector('[data-remove-attachment]');
   const selectedRole = initialParams.get('role');
   if ([...role.options].some(option => option.value === selectedRole)) role.value = selectedRole;
+  const requestedMethod = initialParams.get('method');
+  const matchingMethod = [...methods].find(method => method.value === requestedMethod);
+  if (matchingMethod) matchingMethod.checked = true;
 
   const validateEmail = setupResumeContactField(form, form.elements.email, {
     emptyMessage: t('请输入电子邮箱。','Enter your email address.'),
-    formatMessage: t('请输入正确的邮箱地址，例如 name@example.com。','Enter a valid email address, such as name@example.com.'),
+    formatMessage: t('请输入有效的电子邮箱地址。','Enter a valid email address.'),
     isValid(field) {
       const [local, domain] = field.value.split('@');
       return !field.validity.typeMismatch && domain?.includes('.') &&
@@ -905,18 +1060,25 @@ function setupResume() {
   });
   const validatePhone = setupResumeContactField(form, form.elements.phone, {
     emptyMessage: t('请输入联系电话。','Enter your phone number.'),
-    formatMessage: t('请输入正确的手机号或座机号，例如 138 0000 0000 或 0553-8765432。','Enter a valid mobile or landline number. Include a country code for numbers outside mainland China.'),
+    formatMessage: t('请输入有效的手机号或带区号的座机号。','Enter a valid mobile or landline number. Include a country code for numbers outside mainland China.'),
     isValid: field => isResumePhoneNumber(field.value),
   });
 
   function updateMethod() {
     const manual = methods.value === 'manual';
     attachmentPanel.hidden = manual;
-    attachment.disabled = manual;
     manualPanel.hidden = !manual;
+    attachment.disabled = manual;
     manualPanel.disabled = !manual;
     manualError.textContent = '';
+    clearFeedback();
+  }
+
+  function clearFeedback() {
+    if (!available || sending) return;
     status.textContent = '';
+    delete status.dataset.state;
+    submit.disabled = false;
   }
 
   function updateAttachment() {
@@ -926,6 +1088,8 @@ function setupResume() {
       message = t('请选择 PDF、DOC 或 DOCX 文件。','Choose a PDF, DOC or DOCX file.');
     } else if (file && file.size === 0) {
       message = t('附件为空，请选择其他文件。','This file is empty. Choose another file.');
+    } else if (file && file.size > 5 * 1024 * 1024) {
+      message = t('简历附件不能超过 5 MB。','The résumé file must be 5 MB or smaller.');
     }
     setResumeFieldError(attachment, attachmentError, message);
     attachmentName.textContent = file?.name ?? '';
@@ -933,7 +1097,7 @@ function setupResume() {
     attachmentPicker.textContent = file ? attachmentPicker.dataset.replaceLabel : attachmentPicker.dataset.chooseLabel;
     filePanel.classList.toggle('has-file', Boolean(file));
     removeAttachment.hidden = !file;
-    status.textContent = '';
+    clearFeedback();
   }
 
   for (const method of methods) method.addEventListener('change', updateMethod);
@@ -941,7 +1105,7 @@ function setupResume() {
   setupResumeAttachmentDrop(filePanel, attachment, files => {
     if (files.length !== 1) {
       setResumeFieldError(attachment, attachmentError, t('请一次添加一份简历。','Add one résumé at a time.'));
-      status.textContent = '';
+      clearFeedback();
       return;
     }
     attachment.files = files;
@@ -957,10 +1121,11 @@ function setupResume() {
     updateAttachment();
     attachment.focus();
   });
-  form.addEventListener('input', () => { status.textContent = ''; });
+  form.addEventListener('input', clearFeedback);
   name.addEventListener('input', () => name.setCustomValidity(''));
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!available || sending || submit.disabled) return;
     if (!validateEmail() || !validatePhone()) return;
     if (!name.value.trim()) {
       name.setCustomValidity(t('请输入姓名。','Enter your name.'));
@@ -968,73 +1133,62 @@ function setupResume() {
       return;
     }
     if (!validateManual()) return;
-    form.reset();
-    updateMethod();
-    updateAttachment();
-    status.textContent = t('简历已提交','Résumé submitted');
+    const payload = new FormData(form);
+    sending = submit.disabled = true;
+    delete status.dataset.state;
+    status.textContent = t('正在投递简历…','Submitting your application…');
+    try {
+      const response = await fetch(new URL('api/website-resume', siteBase), {
+        method:'POST', body:payload, signal:AbortSignal.timeout(45000),
+      });
+      const result = await response.json();
+      if (response.ok && result.ok) {
+        status.dataset.state = 'success';
+        status.textContent = t('简历已提交','Your application has been submitted');
+        status.focus({preventScroll:true});
+      } else {
+        status.dataset.state = 'error';
+        status.textContent = response.status === 429
+          ? t('投递请求较多，请稍后重试。','Too many submissions. Please try again later.')
+          : response.status === 400
+            ? t('请检查填写内容和日期后重新投递。','Check your details and dates and submit again.')
+            : t('暂未确认投递成功，填写内容已保留。请稍后重试。','We could not confirm delivery. Your entries are saved on this page. Please try again later.');
+        if (methods.value === 'attachment' && (result.error === 'size' || result.error === 'file')) {
+          const message = result.error === 'size'
+            ? t('简历附件不能超过 5 MB。','The résumé file must be 5 MB or smaller.')
+            : t('文件格式无法识别，请重新选择 PDF 或 Word 简历。','Choose a valid PDF or Word résumé.');
+          setResumeFieldError(attachment, attachmentError, message);
+          status.textContent = '';
+          attachment.focus();
+        }
+      }
+    } catch {
+      status.dataset.state = 'error';
+      status.textContent = t('暂未确认投递成功，填写内容已保留。请稍后重试。','We could not confirm delivery. Your entries are saved on this page. Please try again later.');
+    } finally {
+      sending = false;
+      submit.disabled = status.dataset.state === 'success';
+    }
   });
   updateMethod();
   updateAttachment();
-  form.querySelector('button[type=submit]').disabled = false;
-}
-
-function setupInquiry() {
-  const form = document.getElementById('inquiry-form');
-  if (!form) return;
-  const topics = jsonData('topic-index');
-  const draft = document.getElementById('draft-dialog');
-  const draftText = document.getElementById('draft-text');
-  const status = draft.querySelector('.draft-status');
-  for (const name of ['type','product','use']) form.elements[name].value = initialParams.get(name) || '';
-  const topic = initialParams.get('topic');
-  if (Object.hasOwn(topics, topic)) form.elements.topic.value = topics[topic];
-
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const data = new FormData(form);
-    const message = data.get('message').trim();
-    const name = data.get('name').trim();
-    const requiredField = !name ? form.elements.name : !message ? form.elements.message : null;
-    if (requiredField) {
-      requiredField.setCustomValidity(t('请输入内容。','Enter a value.'));
-      requiredField.reportValidity();
-      requiredField.addEventListener('input', () => requiredField.setCustomValidity(''), { once:true });
+  form.hidden = false;
+  websiteConfig.then(config => {
+    if (!config?.resumeEnabled) {
+      status.dataset.state = 'notice';
+      if (config?.email) {
+        const emailLink = document.createElement('a');
+        emailLink.href = mailtoHref(config.email);
+        emailLink.textContent = config.email;
+        status.textContent = t('在线投递暂未开放，请将简历发送至 ','Online applications are currently closed. Please email your résumé to ');
+        status.append(emailLink, t('。','.'));
+      } else {
+        status.textContent = t('在线投递暂未开放。','Online applications are currently closed.');
+      }
       return;
     }
-    const selected = (key) => data.get(key) ? form.elements[key].selectedOptions[0].textContent : '';
-    const fields = [
-      [t('姓名','Name'),name], [t('电子邮箱','Email'),data.get('email')], [t('公司','Company'),data.get('company')],
-      [t('需求类型','Enquiry type'),selected('type')], [t('选型示例','Selection example'),selected('product')],
-      [t('应用场景','Application'),selected('use')], [t('数量','Quantity'),data.get('quantity')], [t('主题','Topic'),data.get('topic')],
-    ];
-    const subject = form.dataset.enquirySubject;
-    const lines = fields.filter(([,value]) => value.trim()).map(([label,value]) => label + ' — ' + value.trim());
-    draftText.value = [subject, '', ...lines, '', t('需求说明','Requirements'), message].join('\n');
-    const send = draft.querySelector('[data-send]');
-    if (send) send.href = 'mailto:' + encodeURIComponent(form.dataset.recipient) + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(draftText.value);
-    status.textContent = '';
-    draft.showModal();
-  });
-  form.querySelector('button[type=submit]').disabled = false;
-
-  draft.querySelector('[data-copy]').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(draftText.value);
-      status.textContent = t('已复制草稿。','Draft copied.');
-    } catch {
-      draftText.focus();
-      draftText.select();
-      const copied = document.execCommand('copy');
-      status.textContent = copied ? t('已复制草稿。','Draft copied.') : t('已选中文字，请手动复制。','Text selected. Copy it manually.');
-    }
-  });
-  draft.querySelector('[data-download]').addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob(['\ufeff', draftText.value], { type:'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = form.dataset.enquiryFile;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    available = true;
+    submit.disabled = false;
   });
 }
 
@@ -1045,14 +1199,15 @@ document.querySelector('[data-locale]').addEventListener('click', event => {
   url.hash = location.hash;
   link.href = url.href;
 });
-setupHeaderScroll();
+const holdHeaderForNavigation = setupHeaderScroll();
 setupNavigation();
-setupSectionScroll();
+setupSectionScroll(holdHeaderForNavigation);
 setupDialogs();
+setupContact();
 setupSearch();
 setupHero();
 setupReveal();
 setupCatalogue();
+setupDisclosures();
 setupJobs();
 setupResume();
-setupInquiry();

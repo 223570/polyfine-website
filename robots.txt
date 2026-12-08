@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://223570.github.io/polyfine-website/sitemap.xml

@@ -200,6 +200,8 @@ const menu = [
 
 const routes = new Map();
 const add = (id, title, desc, render, parents = []) => routes.set(id, {title, desc, render, parents});
+const displaySections = new Set(['products','product','manufacturing','applications']);
+const isRecruitmentRoute = route => route === 'careers' || route.startsWith('careers/');
 const productLink = (id) => `product/${id}`;
 const appLink = (id) => `applications/${id}`;
 const careerPath = (id) => `careers#career-${id}`;
@@ -270,11 +272,12 @@ function statusBadge(c, label, record = false) {
 function header(c) {
   const {t,pick,link,textLink,route,lang}=c;
   const section = route.split('/')[0];
+  const visibleMenu = displaySections.has(section) ? menu.filter(group=>group.id!=='careers') : menu;
   return `<a class="skip" href="#main">${t('跳至正文','Skip to content')}</a>
   <header class="site-header site-header--split"><div class="masthead">
     <div class="wrap nav-shell">
       ${wordmark(c, { navigation: true })}
-      <nav id="site-nav" aria-label="${t('主导航','Main navigation')}">${menu.map((group)=>{
+      <nav id="site-nav" aria-label="${t('主导航','Main navigation')}">${visibleMenu.map((group)=>{
           const currentSection = group.id===section || group.relatedSections?.includes(section);
           return `
         <details class="nav-group">
@@ -302,12 +305,14 @@ function header(c) {
 }
 function footer(c) {
   const { t,pick,link }=c;
+  const displayPage = displaySections.has(c.route.split('/')[0]);
+  const companyPages = displayPage ? ['about','insights'] : ['about','insights','careers'];
   const footerGroups = [
     {title:t('产品与技术','Products & technology'), links:['products','applications','manufacturing'].map(route=>[route,labels[route]])},
-    {title:t('企业与人才','Company & people'), links:['about','insights','careers'].map(route=>[route,labels[route]])},
+    {title:displayPage?t('关于聚美','About Polyfine'):t('企业与人才','Company & people'), links:companyPages.map(route=>[route,labels[route]])},
     {title:t('协作与联系','Collaboration & contact'), links:[[collaborationRoute,collaborationLabel]],contact:true},
   ];
-  const searchData = Array.from(routes, ([route,page])=>({
+  const searchData = [...routes].filter(([route])=>!displayPage || !isRecruitmentRoute(route)).map(([route,page])=>({
     title:[pick(pageStatus(route)),pick(page.title)].filter(Boolean).join(' · '), description:pick(page.desc), href:link(route),
     keywords:route===workflowRoute?pick(manufacturingLabel):catalogProducts.find(p=>productLink(p.id)===route)?.code ?? '',
   }));
@@ -337,7 +342,7 @@ function footer(c) {
     </div>
   </dialog>
   <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-title">
-    <div class="dialog-top"><h2 id="search-title">${t('全站搜索','Search the site')}</h2><button class="icon-button" type="button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
+    <div class="dialog-top"><h2 id="search-title">${displayPage?t('搜索展示内容','Search site content'):t('全站搜索','Search the site')}</h2><button class="icon-button" type="button" data-close aria-label="${t('关闭','Close')}">${icon('close')}</button></div>
     <label for="site-search">${t('产品、材料、应用或栏目','Product, material, application or page')}</label>
     <div class="search-field">${icon('search')}<input id="site-search" type="search" placeholder="${t('搜索产品、材料或应用领域','Search products, materials or applications')}" autofocus></div>
     <p class="search-status" aria-live="polite"></p><ul class="site-search-results"></ul>
@@ -621,7 +626,7 @@ function productionGallery(c,product) {
     </figure>`).join('')}</div>`;
 }
 function productionDetail(c,product) {
-  const {t,pick,picture,textLink,button}=c;
+  const {t,pick,picture,textLink}=c;
   const name=pick(product.name);
   const purposeTitle=t('产品用途','Product use');
   const productionTitle=t('生产过程','Production process');
@@ -654,12 +659,6 @@ function productionDetail(c,product) {
     <div class="production-detail-links">
       ${textLink(researchPath,pick(researchLink))}
       ${textLink(productionCatalog,t('返回产品展示','Back to the product showcase'))}
-    </div>
-  </section>
-  <section class="wrap enquiry-band" aria-labelledby="product-careers-title">
-    <h2 id="product-careers-title">${t('相关岗位方向','Related career paths')}</h2>
-    <div class="actions">
-      ${['research','production'].map(id=>button(`careers#career-${id}`,pick(careerAreas[id].name),'outline')).join('')}
     </div>
   </section>`;
 }
@@ -721,7 +720,6 @@ function applicationLandingPage(c) {
           </div>
         </section>`).join('\n        ')}
       </div>
-      ${relatedCareerLink(c,'sales')}
     </div>
   </div>`;
 }
@@ -752,13 +750,6 @@ function applicationDetail(c,id,d) {
     <section class="wrap block related" id="application-selection">${sectionHead(t('相关材料选型','Related material options'),'',textLink(`${selectionCatalog}?use=${id}`,t('查看全部相关选型','View all material options for this application')))}<div class="tiles three">${related.map(p=>tile(c,{route:productLink(p.id),name:pick(p.name),intro:pick(p.intro)})).join('')}</div></section>${currentProducts.length?`
     <section class="wrap block inline-story">${t('相关在产产品','Related current products')} ${currentProducts.map(p=>textLink(productLink(p.id),pick(p.name))).join('')}</section>`:''}
     ${relatedArticle?`<section class="wrap block inline-story">${c.t('延伸阅读','Further reading')} ${c.textLink(`insights/${relatedArticle[0]}`,c.pick(relatedArticle[1].slice(2,4)))}</section>`:''}`;
-}
-
-function relatedCareerLink(c, area) {
-  return `<div class="related-career-link">
-    <span>${c.t('相关岗位方向','Related career paths')}</span>
-    ${c.textLink(`careers#career-${area}`,c.pick(careerAreas[area].name))}
-  </div>`;
 }
 
 function researchProjects(c) {
@@ -831,15 +822,15 @@ function workflowPage(c) {
     links: related,
   });
   const sections = [
-    {id:'research', stage:'workflow-selection', title:workflowTitles.selection, image:'manufacturingResearch', careers:['research','sales'],
+    {id:'research', stage:'workflow-selection', title:workflowTitles.selection, image:'manufacturingResearch',
       description:['从制件用途、基材和成型方式出发，结合壁厚、使用环境与目标性能，确定候选材料和需要验证的项目。','Use the part application, base resin and forming process, along with wall thickness, operating conditions and performance targets, to identify candidate materials and checks.'],
       detailsLabel:['查看选材与配方','Explore material selection and formulation'],
       cards:[capability('materials-development',textLink(`${researchRoute}#research-projects`,pick(researchProjectsTitle)),textLink('applications',t('查看材料应用','Explore material applications')))]},
-    {id:'production', stage:'workflow-sampling', title:workflowTitles.sampling, image:'manufacturingProcess', careers:['production'],
+    {id:'production', stage:'workflow-sampling', title:workflowTitles.sampling, image:'manufacturingProcess',
       description:['根据图纸、样件或目标规格准备挤出和注塑试样，核对关键尺寸、表面状态和装配匹配。','Prepare extrusion and injection-moulded specimens using drawings, reference parts or target specifications. Check key dimensions, surface finish and assembly fit.'],
       detailsLabel:['查看制样与加工方式','Explore specimen preparation and processing'],
       cards:[capability('processing',textLink(productionCatalog,t('查看在产产品','View current products')))]},
-    {id:'testing', stage:'workflow-validation', anchor:'quality', title:workflowTitles.validation, image:'manufacturingTesting', careers:['research'],
+    {id:'testing', stage:'workflow-validation', anchor:'quality', title:workflowTitles.validation, image:'manufacturingTesting',
       description:['根据试样和目标性能选择试验方法，记录试验条件和验证结果。','Select methods based on the specimen and performance targets, then record the conditions and results.'],
       detailsLabel:['查看性能检验与质量控制','Explore performance checks and quality control'],
       tests: flameRetardantTests,
@@ -852,7 +843,7 @@ function workflowPage(c) {
   ];
   return `<div class="manufacturing-page">${pageIntro(c,pick(workflowTitle))}
     <section class="wrap manufacturing-workflow" id="technical-collaboration" aria-label="${t('研发与制造流程','R&D and manufacturing process')}">
-    ${sections.map(({id,stage,anchor,title,image,description,detailsLabel,tests,cards,careers})=>`<section class="manufacturing-stage" aria-labelledby="${stage}">
+    ${sections.map(({id,stage,anchor,title,image,description,detailsLabel,tests,cards})=>`<section class="manufacturing-stage" aria-labelledby="${stage}">
     <div class="manufacturing-stage-lead">
       <div class="manufacturing-stage-photo">${c.picture(image)}</div>
       <div class="manufacturing-stage-copy">
@@ -862,9 +853,6 @@ function workflowPage(c) {
           <h3>${t('阻燃试验','Flammability assessment')}</h3>
           <ul class="manufacturing-test-list" role="list">${tests.map(test=>`<li>${esc(pick(test))}</li>`).join('')}</ul>
         </div>`:''}
-        <div class="manufacturing-stage-careers">
-          ${careers.map(area=>textLink(careerPath(area),`${pick(careerAreas[area].name)}${t('岗位',' roles')}`)).join('')}
-        </div>
         <details class="manufacturing-overview-section" name="manufacturing-directions">
           <summary id="${id}">${esc(pick(detailsLabel))}${icon('down')}</summary>
           <div class="manufacturing-direction-content"${anchor?` id="${anchor}"`:''}>
@@ -911,7 +899,7 @@ function researchPage(c) {
         ${publicPatents(c)}
       </div>
     </section>
-    <div class="wrap manufacturing-peer">${relatedCareerLink(c,'research')}${textLink(workflowRoute,pick(workflowTitle))}</div>
+    <div class="wrap manufacturing-peer">${textLink(workflowRoute,pick(workflowTitle))}</div>
     </div>`;
 }
 function laboratoryPage(c) {
@@ -937,7 +925,6 @@ function laboratoryPage(c) {
           </div>
         </section>`;
       }).join('\n      ')}
-      ${relatedCareerLink(c,'research')}
     </div>`;
 }
 function aboutPage(c) {

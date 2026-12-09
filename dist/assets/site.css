@@ -325,7 +325,7 @@ summary::-webkit-details-marker { display: none; }
   height: calc(var(--site-header-height) + 80px);
   background: radial-gradient(ellipse at top left, #171323c2, transparent 73%);
 }
-.hero-art img { object-position: center 48%; transform: scale(1.035); filter: blur(3.6px) saturate(.84) brightness(1.06); }
+.hero-art img { object-position: center 48%; filter: saturate(.84) brightness(1.06); }
 .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #171323ed, #17132340 56%, transparent 78%), linear-gradient(90deg, #171323d9, #17132399 29%, #17132326 64%, transparent 86%); }
 .hero-content { max-width: 710px; }
 .hero-tag { color: var(--blush); font-size: 13px; letter-spacing: .08em; font-weight: 650; margin-bottom: clamp(12px, 1.2vw, 18px); }

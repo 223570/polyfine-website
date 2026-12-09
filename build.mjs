@@ -1,4 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -23,6 +24,7 @@ if (staticPages && (!process.env.POLYFINE_ORIGIN || !/^[^\s@<>,;]+@(?:qq\.com|fo
 }
 const outputDir = 'dist';
 const assetsDir = `${outputDir}/assets`;
+const styleVersion = createHash('sha256').update(readFileSync('src/site.css')).digest('hex').slice(0, 10);
 const brandName = `${brand.en} ${brand.zh}`;
 const englishBrandName = `${brand.en} ${brand.descriptor}`;
 const contentStatus = {
@@ -1392,7 +1394,7 @@ function manufacturingLegacyNavigation(c) {
 function canonical(path,lang) { return new URL(outputPath(path,lang).replace(/index\.html$/, ''),hosting).href; }
 function pageDocument(route, lang, page) {
   const c=context(route,lang);
-  const resumeAssetVersion = route === resumeRoute ? '?v=resume-notice-compact' : '';
+  const resumeScriptVersion = route === resumeRoute ? '?v=resume-notice-compact' : '';
   const title=`${c.pick(page.title)} | ${brandName}`;
   const langTag=lang==='en'?'en':'zh-CN';
   const url=canonical(route,lang);
@@ -1414,7 +1416,7 @@ function pageDocument(route, lang, page) {
 <link rel="alternate" hreflang="zh-CN" href="${esc(canonical(route,'zh'))}">
 <link rel="alternate" hreflang="en" href="${esc(canonical(route,'en'))}">
 <link rel="icon" href="${c.asset('favicon.svg')}" type="image/svg+xml">
-<link rel="stylesheet" href="${c.asset('site.css')}${resumeAssetVersion}">
+<link rel="stylesheet" href="${c.asset('site.css')}?v=${styleVersion}">
 <link rel="expect" href="#${route?'page-intro':'hero-slide-1'}" blocking="render" media="(prefers-reduced-motion: no-preference)">
 ${route==='products'?`<script>
 {
@@ -1429,7 +1431,7 @@ ${route==='about'?aboutLegacyNavigation(c):''}
 ${route===workflowRoute?manufacturingLegacyNavigation(c):''}
 ${route==='applications'?movedSectionNavigation(c,Object.fromEntries(industrialApplicationIds.map(id=>[id,`${industrialSupportRoute}#${id}`]))):''}
 ${publicContact?`<script id="static-website-config" type="application/json">${json(publicContact)}</script>`:''}
-<script src="${c.asset('site.js')}${resumeAssetVersion}" defer></script>${route===aboutHistoryRoute?`\n<script src="${c.asset('about-timeline.js')}" defer></script>`:''}
+<script src="${c.asset('site.js')}${resumeScriptVersion}" defer></script>${route===aboutHistoryRoute?`\n<script src="${c.asset('about-timeline.js')}" defer></script>`:''}
 <title>${esc(title)}</title>
 </head>
 <body id="top"${route ? '' : ' class="home-page"'}>

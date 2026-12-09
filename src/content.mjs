@@ -609,7 +609,7 @@ export const industryNews = [
 ];
 
 export const articles = {
-  'film-selection': ['选型指南', 'Material selection guide', '表面保护膜如何选型？', 'How do you select a protective film?', '从基材、贴合与剥离、运输和仓储条件出发，说明如何选择表面保护膜。', 'Select a surface protection film based on substrate, adhesion, removal, transport and storage conditions.', 2, [
+  'film-selection': ['选型指南', 'Material selection guide', '表面保护膜如何选型？', 'How do you select a protective film?', '从基材、贴合与剥离、运输和仓储条件出发，说明如何选择表面保护膜。', 'Select a surface protection film based on substrate, adhesion, removal, transport and storage conditions.', 'insightFilmSelection', [
     ['描述被贴表面','Describe the substrate','先确认材料、涂层、表面粗糙度及可提供的样件。保护膜的适配性需要在真实表面上确认。','Confirm the material, coating, roughness and available samples. Check compatibility on the actual surface.'],
     ['确定保护窗口','Define the protection window','记录贴覆温度、存放环境、持续时间以及撕除方式。据此确定试样和试验条件。','Record application temperature, storage conditions, duration and removal method to define assessment conditions.'],
     ['以样件验证','Validate on samples','从剥离表现、残胶与外观记录选择结果，再讨论规格与用量。','Review peel behaviour, adhesive residue and appearance before confirming specifications and volume.'],

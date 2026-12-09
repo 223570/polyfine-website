@@ -87,7 +87,7 @@ const imageFiles = {
   exploreAbout:'explore-about.jpg', exploreCareers:'explore-careers.jpg',
   manufacturingResearch:'manufacturing-research.jpg', manufacturingProcess:'manufacturing-process.jpg',
   manufacturingTesting:'manufacturing-testing.jpg',
-  insightMaterialSelection:'insights-material-selection.jpg',
+  insightFilmSelection:'insights-protective-film-peel.jpg', insightMaterialSelection:'insights-material-selection.jpg',
 };
 const applicationImages = Object.fromEntries(pairs(applications).map(([id])=>[id,`application-${id}.jpg`]));
 const applicationDetailImage = id => `application-detail-${id}.jpg`;

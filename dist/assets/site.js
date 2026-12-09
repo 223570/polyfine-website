@@ -3,7 +3,7 @@ const t = (zh, en) => english ? en : zh;
 const normalize = (value) => String(value).normalize('NFKC').toLocaleLowerCase();
 const words = (value) => normalize(value).trim().split(/\s+/).filter(Boolean);
 const initialParams = new URLSearchParams(location.search);
-const media = matchMedia('(max-width: 1160px)');
+const mobileNavigation = matchMedia('(width < 840px)');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const jsonData = (id) => JSON.parse(document.getElementById(id).textContent);
 const mailtoHref = email => `mailto:${encodeURIComponent(email).replace('%40', '@')}`;
@@ -131,7 +131,7 @@ function setupNavigation() {
   }
   toggle.addEventListener('click', () => nav.classList.contains('is-open') ? dismiss() : setMobile(true));
   backdrop.addEventListener('click', () => dismiss(true));
-  media.addEventListener('change', () => dismiss());
+  mobileNavigation.addEventListener('change', () => dismiss());
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !isNavigationOpen()) return;
     event.preventDefault();

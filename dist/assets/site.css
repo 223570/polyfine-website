@@ -150,7 +150,7 @@ summary::-webkit-details-marker { display: none; }
 .nav-group > summary > svg { flex: none; width: 13px; height: 13px; transition: transform .2s; }
 .nav-group[open] > summary, .nav-group > summary:is(:focus-visible, .current) { color: var(--accent); }
 .nav-group[open] > summary svg { transform: rotate(180deg); }
-@media (min-width: 1161px) {
+@media (width >= 840px) {
   .nav-group > summary {
     inline-size: 100%;
     block-size: 42px;
@@ -166,7 +166,7 @@ summary::-webkit-details-marker { display: none; }
   :is(.nav-group > summary.current, .nav-group[open] > summary) > .nav-label::after { opacity: 1; transform: scaleX(1); }
   .nav-group[open] > summary { background: var(--tint-strong); color: var(--accent-hover); }
 }
-@media (min-width: 1161px) and (hover: hover) and (pointer: fine) {
+@media (width >= 840px) and (hover: hover) and (pointer: fine) {
   .nav-group:not([open]) > summary:hover { color: var(--accent-hover); background: var(--tint); }
   .nav-group > summary:hover > .nav-label::after { transform: scaleX(1); }
 }
@@ -213,7 +213,7 @@ summary::-webkit-details-marker { display: none; }
   padding-inline: calc(clamp(6px, .8vw, 11px) + 5px * (1 - var(--header-collapse)));
   pointer-events: auto;
 }
-@media (min-width: 1161px) {
+@media (width >= 840px) {
   .site-header--split .nav-shell { display: grid; grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr); gap: clamp(8px, 1vw, 16px); }
   .site-header--split #site-nav {
     --open-nav-surface: linear-gradient(90deg, var(--canvas), var(--tint) 52%, var(--canvas));
@@ -236,7 +236,7 @@ summary::-webkit-details-marker { display: none; }
     opacity: 1;
   }
 }
-@media (min-width: 1161px) and (max-width: 1439px) {
+@media (840px <= width <= 1439px) {
   .site-header--split #site-nav { gap: calc(6px - 4px * var(--header-collapse)); padding-inline: calc(12px + 6px * (1 - var(--header-collapse))); }
   .site-header--split .nav-tools { gap: 3px; padding-inline: calc(7px + 4px * (1 - var(--header-collapse))); }
   .site-header--split .nav-tools .nav-contact { padding-inline: 10px; }
@@ -284,7 +284,7 @@ summary::-webkit-details-marker { display: none; }
 }
 .mega-section a:is(:hover, :focus-visible) { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .24em; }
 .mega-section .text-link svg { width: 15px; height: 15px; }
-@media (min-width: 1161px) {
+@media (width >= 840px) {
   .mega-section {
     grid-template-columns: 7.5rem minmax(0, 1fr);
     align-items: baseline;
@@ -1639,7 +1639,32 @@ html[lang=en] .nav-group > summary { font-size: .875rem; }
   html[lang=en] #site-nav { gap: calc(10px - 7px * var(--header-collapse)); }
   html[lang=en] .nav-tool.locale span { display: none; }
 }
+@media (840px <= width < 1161px) {
+  .site-header--split .nav-shell {
+    --split-width: calc(100% - 2 * clamp(12px, 2vw, 24px));
+    --joined-width: min(1020px, var(--split-width));
+    --split-nav-height: 54px;
+    --expanded-nav-extra: 6px;
+    --expanded-wordmark-height: clamp(48px, 5.2vw, 62px);
+    --joined-wordmark-height: 44px;
+    gap: clamp(6px, .8vw, 10px);
+    padding-inline: calc(6px * var(--header-collapse));
+  }
+  .site-header--split #site-nav, html[lang=en] .site-header--split #site-nav {
+    grid-auto-columns: minmax(3.7rem, max-content);
+    gap: 2px;
+    padding-inline: 5px;
+  }
+  .site-header--split .nav-group > summary { padding-inline: clamp(5px, calc(5px + (100vw - 840px) * .035), 9px); }
+  .site-header--split .nav-group > summary > svg { position: static; }
+  .site-header--split .nav-tools { padding-inline: calc(6px + 3px * (1 - var(--header-collapse))); }
+  .site-header--split .nav-tool { min-width: 34px; padding-inline: 4px; }
+  .site-header--split .nav-tools > .nav-contact { padding-inline: 8px; font-size: .8125rem; }
+}
 @media (max-width: 1160px) {
+  .three { gap: 19px; }
+}
+@media (width < 840px) {
   :root { --nav-inset: 14px; --nav-height: 70px; --capsule-gutter: 13px; --capsule-shrink: clamp(18px, calc((100vw - 340px) * .23), 150px); }
   .nav-shell { width: calc(min(100% - var(--capsule-gutter) * 2, 850px) - var(--capsule-shrink) * var(--header-collapse)); gap: 6px; }
   .site-header--split .nav-shell {
@@ -1679,7 +1704,6 @@ html[lang=en] .nav-group > summary { font-size: .875rem; }
   .mega-section ul { column-gap: 14px; }
   .mega-section li a { min-height: 44px; font-size: .875rem; }
   .mega-section h2 .text-link { min-height: 44px; }
-  .three { gap: 19px; }
 }
 @media (max-width: 650px) {
   :root { --nav-inset: 12px; --nav-height: 65px; --capsule-gutter: 10px; }

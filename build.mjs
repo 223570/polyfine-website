@@ -243,7 +243,10 @@ function context(route, lang) {
     if (destination.startsWith('#')) return destination;
     const [, page, suffix] = destination.match(/^([^?#]*)(.*)$/);
     if (locale === lang && page === route && suffix.startsWith('#')) return suffix;
-    return posix.relative(dir, outputPath(page, locale)) + suffix;
+    const relativePath = posix.relative(dir, outputPath(page, locale));
+    // GitHub Pages serves the same file at both paths, but browsers cache each URL separately.
+    const href = staticPages ? (relativePath.replace(/index\.html$/, '') || './') : relativePath;
+    return href + suffix;
   }
   function asset(filename) { return posix.relative(dir, 'assets/' + filename); }
   function picture(id, alt = '', options = '') {

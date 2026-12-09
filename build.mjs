@@ -1241,10 +1241,10 @@ function resumePage(c) {
   return `${pageIntro(c,pick(resumeTitle),{groups:[['careers',labels.careers]]})}
     <div class="wrap block resume-layout">
       <div class="resume-content">
-        <div class="resume-notice" id="resume-notice" role="status"${publicContact?'':' hidden'}>
-          <p class="resume-notice-title">${t('在线投递暂未开放','Online applications are currently closed')}</p>
-          <p class="resume-notice-email"${email?'':' hidden'}>${t('请将简历发送至','Please email your résumé to')} <a${email?` href="mailto:${encodeURIComponent(email).replace('%40','@')}"`:''}>${esc(email)}</a></p>
-        </div>
+        <p class="resume-notice" id="resume-notice" role="status"${publicContact?'':' hidden'}>
+          ${t('在线投递暂未开放。','Online applications are currently closed.')}
+          <span class="resume-notice-email"${email?'':' hidden'}>${t('请将简历发送至','Please email your résumé to')} <a${email?` href="mailto:${encodeURIComponent(email).replace('%40','@')}"`:''}>${esc(email)}</a></span>
+        </p>
         <noscript>${t('请启用 JavaScript 填写简历。','Enable JavaScript to complete your application.')}</noscript>
         <form id="resume-form" hidden method="post" enctype="multipart/form-data">
           <div class="resume-section">
@@ -1392,7 +1392,7 @@ function manufacturingLegacyNavigation(c) {
 function canonical(path,lang) { return new URL(outputPath(path,lang).replace(/index\.html$/, ''),hosting).href; }
 function pageDocument(route, lang, page) {
   const c=context(route,lang);
-  const resumeAssetVersion = route === resumeRoute ? '?v=resume-notice' : '';
+  const resumeAssetVersion = route === resumeRoute ? '?v=resume-notice-compact' : '';
   const title=`${c.pick(page.title)} | ${brandName}`;
   const langTag=lang==='en'?'en':'zh-CN';
   const url=canonical(route,lang);

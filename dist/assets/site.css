@@ -1298,15 +1298,12 @@ html[lang=en] .hero :is(h1, h2) { font-size: clamp(31px, 3.7vw, 62px); }
 .resume-status[data-state=success] { padding: 12px 16px; border-inline-start: 3px solid #3c725d; background: #edf5f0; color: #244f40; }
 .resume-status[data-state=error] { color: var(--accent-hover); }
 .resume-notice {
-  margin-block-end: clamp(22px, 3vw, 38px);
-  padding: clamp(14px, 2vw, 22px) clamp(16px, 2.5vw, 28px);
-  border-inline-start: 3px solid var(--accent);
-  border-radius: 4px 10px 10px 4px;
-  background: var(--tint);
+  margin-block-end: clamp(14px, 2vw, 22px);
+  color: var(--body);
+  font-size: .875rem;
+  line-height: 1.5;
 }
-.resume-notice-title { color: var(--ink); font-size: clamp(1.0625rem, 1.55vw, 1.25rem); font-weight: 700; }
-.resume-notice-email { margin-block-start: 4px; color: var(--body); }
-.resume-notice-email a { color: var(--accent-hover); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
+.resume-notice-email a { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere; }
 
 input:not([type=checkbox]), select, textarea { width: 100%; min-width: 0; border: 1px solid var(--control-rule); background: var(--paper); border-radius: 3px; padding: 10px 12px; min-height: 45px; }
 main :is(input:not([type=checkbox]), select, textarea) { background-color: var(--canvas); }

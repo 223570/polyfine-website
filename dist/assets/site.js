@@ -1026,6 +1026,7 @@ function setupResumeManual(form, panel) {
 function setupResume() {
   const form = document.getElementById('resume-form');
   if (!form) return;
+  const notice = document.getElementById('resume-notice');
   const status = form.querySelector('.resume-status');
   const submit = form.querySelector('button[type=submit]');
   let available = false;
@@ -1175,15 +1176,24 @@ function setupResume() {
   form.hidden = false;
   websiteConfig.then(config => {
     if (!config?.resumeEnabled) {
-      status.dataset.state = 'notice';
-      if (config?.email) {
-        const emailLink = document.createElement('a');
-        emailLink.href = mailtoHref(config.email);
-        emailLink.textContent = config.email;
-        status.textContent = t('在线投递暂未开放，请将简历发送至 ','Online applications are currently closed. Please email your résumé to ');
-        status.append(emailLink, t('。','.'));
+      if (notice) {
+        const emailLine = notice.querySelector('.resume-notice-email');
+        const emailLink = emailLine.querySelector('a');
+        if (config?.email) {
+          emailLink.href = mailtoHref(config.email);
+          emailLink.textContent = config.email;
+          emailLine.hidden = false;
+        }
+        notice.hidden = false;
       } else {
+        // Keep the email available if an older résumé page is still cached.
         status.textContent = t('在线投递暂未开放。','Online applications are currently closed.');
+        if (config?.email) {
+          const emailLink = document.createElement('a');
+          emailLink.href = mailtoHref(config.email);
+          emailLink.textContent = config.email;
+          status.append(' ', emailLink);
+        }
       }
       return;
     }

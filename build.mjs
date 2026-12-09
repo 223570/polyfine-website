@@ -1196,6 +1196,7 @@ function careersPage(c) {
 
 function resumePage(c) {
   const {t,pick,link}=c;
+  const email = publicContact?.email ?? '';
   const roleOptions = Object.fromEntries(jobs.map(job=>[job.id,job.name]));
   const educationLevels = {
     secondary:['高中或中专','Secondary or vocational school'],
@@ -1240,6 +1241,10 @@ function resumePage(c) {
   return `${pageIntro(c,pick(resumeTitle),{groups:[['careers',labels.careers]]})}
     <div class="wrap block resume-layout">
       <div class="resume-content">
+        <div class="resume-notice" id="resume-notice" role="status"${publicContact?'':' hidden'}>
+          <p class="resume-notice-title">${t('在线投递暂未开放','Online applications are currently closed')}</p>
+          <p class="resume-notice-email"${email?'':' hidden'}>${t('请将简历发送至','Please email your résumé to')} <a${email?` href="mailto:${encodeURIComponent(email).replace('%40','@')}"`:''}>${esc(email)}</a></p>
+        </div>
         <noscript>${t('请启用 JavaScript 填写简历。','Enable JavaScript to complete your application.')}</noscript>
         <form id="resume-form" hidden method="post" enctype="multipart/form-data">
           <div class="resume-section">
@@ -1387,6 +1392,7 @@ function manufacturingLegacyNavigation(c) {
 function canonical(path,lang) { return new URL(outputPath(path,lang).replace(/index\.html$/, ''),hosting).href; }
 function pageDocument(route, lang, page) {
   const c=context(route,lang);
+  const resumeAssetVersion = route === resumeRoute ? '?v=resume-notice' : '';
   const title=`${c.pick(page.title)} | ${brandName}`;
   const langTag=lang==='en'?'en':'zh-CN';
   const url=canonical(route,lang);
@@ -1408,7 +1414,7 @@ function pageDocument(route, lang, page) {
 <link rel="alternate" hreflang="zh-CN" href="${esc(canonical(route,'zh'))}">
 <link rel="alternate" hreflang="en" href="${esc(canonical(route,'en'))}">
 <link rel="icon" href="${c.asset('favicon.svg')}" type="image/svg+xml">
-<link rel="stylesheet" href="${c.asset('site.css')}">
+<link rel="stylesheet" href="${c.asset('site.css')}${resumeAssetVersion}">
 <link rel="expect" href="#${route?'page-intro':'hero-slide-1'}" blocking="render" media="(prefers-reduced-motion: no-preference)">
 ${route==='products'?`<script>
 {
@@ -1423,7 +1429,7 @@ ${route==='about'?aboutLegacyNavigation(c):''}
 ${route===workflowRoute?manufacturingLegacyNavigation(c):''}
 ${route==='applications'?movedSectionNavigation(c,Object.fromEntries(industrialApplicationIds.map(id=>[id,`${industrialSupportRoute}#${id}`]))):''}
 ${publicContact?`<script id="static-website-config" type="application/json">${json(publicContact)}</script>`:''}
-<script src="${c.asset('site.js')}" defer></script>${route===aboutHistoryRoute?`\n<script src="${c.asset('about-timeline.js')}" defer></script>`:''}
+<script src="${c.asset('site.js')}${resumeAssetVersion}" defer></script>${route===aboutHistoryRoute?`\n<script src="${c.asset('about-timeline.js')}" defer></script>`:''}
 <title>${esc(title)}</title>
 </head>
 <body id="top"${route ? '' : ' class="home-page"'}>

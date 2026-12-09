@@ -231,39 +231,6 @@ export const productionProducts = [
       line: 'production-gp-921bk-line-retouched.jpg',
     },
   },
-  {
-    id: 'hoda-masterbatch-c-1g',
-    category: 'pellets',
-    code: 'C-1G',
-    name: ['HODA 母粒', 'HODA Masterbatch'],
-    intro: ['C-1G 型母粒，净重 25 kg/袋。', 'C-1G masterbatch, with a net weight of 25 kg per bag.'],
-    purpose: [
-      '这款母粒的型号为 C-1G。现有产品资料记录了添加量范围，具体功能和适用制品待产品技术资料确认。',
-      'The model is C-1G. The available product information gives the addition range. Its intended function and end uses are pending confirmation.',
-    ],
-    production: [
-      '现场照片记录了 C-1G 的出料环节，出料口下方的接料盘内可见浅灰色颗粒。近照展示了颗粒的外观。',
-      'The production photo shows light-grey C-1G pellets collected in a tray below the outlet. The close-up shows their appearance.',
-    ],
-    research: {
-      summary: [
-        'C-1G 的专项试验项目及结果待产品资料确认。聚美实验室的加工与流变、热性能等检测设备可按用途浏览。',
-        'Product-specific assessments and results for C-1G are pending confirmation. See the laboratory equipment by measurement area, including processing and rheology and thermal performance.',
-      ],
-      link: ['manufacturing/laboratory', ['查看实验室检测设备', 'View laboratory equipment']],
-    },
-    details: [
-      [['型号', 'Model'], ['C-1G', 'C-1G']],
-      [['添加量范围', 'Addition range'], ['0.2%–1.5%，以技术资料为准', '0.2%–1.5%, subject to the technical documentation']],
-      [['净重', 'Net weight'], ['25 kg/袋', '25 kg per bag']],
-      [['正式品名及功能', 'Formal product name and function'], null],
-    ],
-    photos: {
-      packaging: 'production-hoda-c-1g-pack.jpg',
-      pellets: 'production-hoda-c-1g-pellets.jpg',
-      line: 'production-hoda-c-1g-line-natural.png',
-    },
-  },
 ];
 
 export const products = [

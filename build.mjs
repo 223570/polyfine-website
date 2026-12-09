@@ -385,8 +385,9 @@ function home(c) {
     { route:'manufacturing', action:['查看研发与制造','Explore R&D and manufacturing'], title:[['让工艺需求，','Turn process needs'],['落实为制造方案。','into production plans.']],
       tag:['研发与制造','R&D & manufacturing'], text:['从材料配方、试样准备到加工与性能检验，了解聚美的研发与制造工作。','See how Polyfine approaches formulation, sample preparation, processing and performance verification.'], image:'heroProcess' },
   ];
+  const currentProducts = new Intl.ListFormat(t('zh-CN','en')).format(productionProducts.map(product=>pick(product.name)));
   const features = [
-    [productionCatalog,t('在产产品','Current products'),'exploreProducts',t('PP 阻燃母粒、高分子粘结树脂和 HODA 母粒。','PP flame-retardant masterbatch, polymer adhesive resin and HODA masterbatch.')],
+    [productionCatalog,t('在产产品','Current products'),'exploreProducts',currentProducts+t('。','.')],
     ['manufacturing',pick(labels.manufacturing),'exploreManufacturing',t('了解材料研发、加工工艺和实验室验证。','Explore materials development, processing and laboratory validation.')],
     ['applications',pick(labels.applications),'exploreApplications',t('从具体零部件和使用条件了解材料应用。','Explore applications through individual parts and their operating conditions.')],
   ];

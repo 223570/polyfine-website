@@ -272,12 +272,11 @@ function statusBadge(c, label, record = false) {
 function header(c) {
   const {t,pick,link,textLink,route,lang}=c;
   const section = route.split('/')[0];
-  const visibleMenu = displaySections.has(section) ? menu.filter(group=>group.id!=='careers') : menu;
   return `<a class="skip" href="#main">${t('跳至正文','Skip to content')}</a>
   <header class="site-header site-header--split"><div class="masthead">
     <div class="wrap nav-shell">
       ${wordmark(c, { navigation: true })}
-      <nav id="site-nav" aria-label="${t('主导航','Main navigation')}">${visibleMenu.map((group)=>{
+      <nav id="site-nav" aria-label="${t('主导航','Main navigation')}">${menu.map((group)=>{
           const currentSection = group.id===section || group.relatedSections?.includes(section);
           return `
         <details class="nav-group">

@@ -456,7 +456,7 @@ export const laboratoryEquipment = {
     title:['力学性能','Mechanical properties'],
     devices:[
       {id:'E12', name:['双柱落地式电子万能试验机','Dual-column floor-standing universal tester'], image:'lab-e12-clean.webp'},
-      {id:'E13', name:['电子万能试验机','Universal materials tester'], image:'lab-e13-alternate.jpg'},
+      {id:'E13', name:['电子万能试验机','Universal materials tester'], image:'lab-e13-alternate.jpg', detailImage:'lab-e13-wdw-1005.jpg'},
       {id:'E09', name:['摆锤冲击试验机','Pendulum impact measurementer'], image:'lab-e09-xc-jc.jpg'},
     ],
   },

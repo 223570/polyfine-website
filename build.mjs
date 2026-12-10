@@ -911,11 +911,12 @@ function researchPage(c) {
 }
 function laboratoryPage(c) {
   const {t,pick}=c;
-  const deviceFigure = ({id,name,image}, featured = false) => {
+  const deviceFigure = ({id,name,image,detailImage}, featured = false) => {
     const label = pick(name);
     const photo = esc(c.asset(laboratoryImage(id,image)));
+    const fullPhoto = detailImage ? esc(c.asset(detailImage)) : photo;
     return `<figure class="lab-equipment-card${featured?' lab-equipment-card--featured':''}" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
-              <a class="lab-equipment-image" href="${photo}" aria-label="${esc(t(`放大查看 ${label}照片`,`Enlarge photo of ${label}`))}">
+              <a class="lab-equipment-image" href="${fullPhoto}" aria-label="${esc(t(`放大查看 ${label}照片`,`Enlarge photo of ${label}`))}">
                 <img src="${photo}" alt="" loading="lazy" decoding="async">
                 <span class="lab-equipment-zoom">${icon('zoom')}</span>
               </a>
@@ -1497,7 +1498,8 @@ for (const lang of ['zh','en']) {
 <body><a href="${esc(destination)}">${esc(c.pick(manufacturingLabel))}</a></body></html>`);
 }
 for(const file of ['site.css','site.js','about-timeline.js','favicon.svg','polyfine-logo-original.png']) copyFileSync('src/'+file,`${assetsDir}/${file}`);
-for (const filename of new Set([...Object.values(imageFiles),...Object.values(applicationImages),...Object.keys(applications).map(applicationDetailImage),...productionProducts.flatMap(product=>Object.values(product.photos)),...laboratoryDevices.map(({id,image})=>laboratoryImage(id,image))])) {
+const laboratoryPhotos = laboratoryDevices.flatMap(({id,image,detailImage}) => [laboratoryImage(id,image), detailImage].filter(Boolean));
+for (const filename of new Set([...Object.values(imageFiles),...Object.values(applicationImages),...Object.keys(applications).map(applicationDetailImage),...productionProducts.flatMap(product=>Object.values(product.photos)),...laboratoryPhotos])) {
   if (!readFileSync(`${assetsDir}/${filename}`).length) throw new Error(`Empty image: ${filename}`);
 }
 writeFileSync(`${outputDir}/robots.txt`,`User-agent: *\n${indexable?'Allow: /':'Disallow: /'}\n${indexable?'Sitemap: '+new URL('sitemap.xml',hosting)+'\n':''}`);

@@ -109,6 +109,7 @@ const shapes = {
   down:'<path d="m6 9 6 6 6-6"/>',
   diagonal:'<path d="M6 18 18 6M8 6h10v10"/>',
   search:'<circle cx="10.7" cy="10.7" r="5.7"/><path d="m15 15 4 4"/>',
+  zoom:'<circle cx="10.7" cy="10.7" r="5.7"/><path d="m15 15 4 4m-11-8.3h5.4m-2.7-2.7v5.4"/>',
   world:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
@@ -910,11 +911,17 @@ function researchPage(c) {
 }
 function laboratoryPage(c) {
   const {t,pick}=c;
-  const deviceFigure = ({id,name,image}, featured = false) =>
-    `<figure class="lab-equipment-card${featured?' lab-equipment-card--featured':''}" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
-              <div class="lab-equipment-image"><img src="${esc(c.asset(laboratoryImage(id,image)))}" alt="" loading="lazy" decoding="async"></div>
-              <figcaption><h3>${esc(pick(name))}</h3></figcaption>
+  const deviceFigure = ({id,name,image}, featured = false) => {
+    const label = pick(name);
+    const photo = esc(c.asset(laboratoryImage(id,image)));
+    return `<figure class="lab-equipment-card${featured?' lab-equipment-card--featured':''}" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
+              <a class="lab-equipment-image" href="${photo}" aria-label="${esc(t(`放大查看 ${label}照片`,`Enlarge photo of ${label}`))}">
+                <img src="${photo}" alt="" loading="lazy" decoding="async">
+                <span class="lab-equipment-zoom">${icon('zoom')}</span>
+              </a>
+              <figcaption><h3>${esc(label)}</h3></figcaption>
             </figure>`;
+  };
   return `${pageIntro(c,pick(laboratoryTitle),{groups:[[researchRoute,researchTitle]]})}
     <div class="wrap block lab-directory">
       <p class="lab-directory-count">${t(`${laboratoryDevices.length} 项设备与模块`,`${laboratoryDevices.length} instruments and modules`)}</p>
@@ -931,7 +938,14 @@ function laboratoryPage(c) {
           </div>
         </section>`;
       }).join('\n      ')}
-    </div>`;
+    </div>
+    <dialog id="lab-photo-dialog" aria-labelledby="lab-photo-title">
+      <div class="dialog-top">
+        <h2 id="lab-photo-title"></h2>
+        <button type="button" class="icon-button" data-close autofocus aria-label="${t('关闭照片','Close photo')}">${icon('close')}</button>
+      </div>
+      <img alt="">
+    </dialog>`;
 }
 function aboutPage(c) {
   const {t,pick,textLink,picture}=c;

@@ -189,6 +189,29 @@ function setupDialogs() {
   }
 }
 
+function setupLabPhotos() {
+  const dialog = document.getElementById('lab-photo-dialog');
+  if (!dialog) return;
+
+  const title = dialog.querySelector('h2');
+  const image = dialog.querySelector('img');
+  let opener;
+
+  for (const link of document.querySelectorAll('.lab-equipment-image')) {
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      opener = link;
+      title.textContent = link.closest('figure').querySelector('h3').textContent;
+      image.src = link.href;
+      dialog.showModal();
+    });
+  }
+
+  dialog.addEventListener('close', () => opener?.focus({preventScroll:true}));
+}
+
 function setupContact() {
   const dialog = document.getElementById('contact-dialog');
   const triggers = [...document.querySelectorAll('[data-contact-trigger]')];
@@ -1213,6 +1236,7 @@ const holdHeaderForNavigation = setupHeaderScroll();
 setupNavigation();
 setupSectionScroll(holdHeaderForNavigation);
 setupDialogs();
+setupLabPhotos();
 setupContact();
 setupSearch();
 setupHero();

@@ -463,7 +463,7 @@ export const laboratoryEquipment = {
   flow: {
     title:['加工、流动与流变','Processing, flow & rheology'],
     devices:[
-      {id:'E19', name:['熔体流动速率仪','Melt flow rate tester'], image:'lab-e19-clean.webp'},
+      {id:'E19', name:['熔体流动速率仪','Melt flow rate tester'], image:'lab-e19-clean.webp', detailImage:'lab-detail-e19-clean.webp'},
       {id:'E20', name:['熔体流动速率仪','Melt flow rate tester']},
       {id:'E06', name:['无转子硫化仪','Moving die rheometer'], image:'lab-e06-front.jpg'},
       {id:'E34', name:['高温数字旋转粘度计','High-temperature digital rotational viscometer'], image:'lab-e34-selected.webp'},

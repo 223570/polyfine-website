@@ -798,10 +798,12 @@ html[lang=en] .hero :is(h1, h2) { font-size: clamp(31px, 3.7vw, 62px); }
 .lab-equipment-card { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .lab-equipment-image {
   --lab-photo-padding: clamp(8px, 1.2vw, 16px);
+  display: block;
   position: relative;
   min-height: clamp(118px, 12vw, 164px);
   border-radius: 10px;
   background: #faf8f5;
+  cursor: zoom-in;
 }
 .lab-equipment-image img {
   position: absolute;
@@ -810,6 +812,21 @@ html[lang=en] .hero :is(h1, h2) { font-size: clamp(31px, 3.7vw, 62px); }
   object-fit: scale-down;
   mix-blend-mode: multiply;
 }
+.lab-equipment-image:focus-visible { outline-offset: -2px; }
+.lab-equipment-zoom {
+  position: absolute;
+  inset: auto 8px 8px auto;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  color: var(--body);
+  background: var(--paper);
+}
+.lab-equipment-zoom svg { width: 16px; height: 16px; }
+.lab-equipment-image:is(:hover, :focus-visible) .lab-equipment-zoom { color: var(--paper); background: var(--accent); border-color: var(--accent); }
 .lab-equipment-card figcaption { padding: 8px 0 0; }
 .lab-equipment-card h3 { font-size: clamp(14px, 1.15vw, 16px); line-height: 1.4; overflow-wrap: anywhere; }
 .lab-equipment-card--featured { grid-column: span 2; }
@@ -1548,6 +1565,19 @@ dialog::backdrop { background: #391021a0; }
 .dialog-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .dialog-top h2 { font-size: clamp(23px, 4vw, 34px); }
 dialog > p { margin-bottom: 16px; }
+#lab-photo-dialog {
+  width: min(calc(100% - 24px), 1000px);
+  height: max-content;
+  max-height: calc(100dvh - 24px);
+  padding: clamp(12px, 2vw, 24px);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+#lab-photo-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#lab-photo-dialog::backdrop { background: #262128bb; }
+#lab-photo-dialog .dialog-top h2 { font-size: clamp(17px, 2.4vw, 24px); overflow-wrap: anywhere; }
+#lab-photo-dialog .icon-button { flex: none; }
+#lab-photo-dialog > img { object-fit: contain; min-height: 0; max-height: 74dvh; background: #faf8f5; mix-blend-mode: multiply; }
 .contact-dialog {
   position: fixed;
   inset: var(--contact-top, 16px) auto auto var(--contact-left, 16px);

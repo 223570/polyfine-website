@@ -1566,7 +1566,8 @@ dialog::backdrop { background: #391021a0; }
 .dialog-top h2 { font-size: clamp(23px, 4vw, 34px); }
 dialog > p { margin-bottom: 16px; }
 #lab-photo-dialog {
-  width: min(calc(100% - 24px), 1000px);
+  width: fit-content;
+  max-width: min(calc(100% - 24px), 1000px);
   height: max-content;
   max-height: calc(100dvh - 24px);
   padding: clamp(12px, 2vw, 24px);
@@ -1577,7 +1578,15 @@ dialog > p { margin-bottom: 16px; }
 #lab-photo-dialog::backdrop { background: #262128bb; }
 #lab-photo-dialog .dialog-top h2 { font-size: clamp(17px, 2.4vw, 24px); overflow-wrap: anywhere; }
 #lab-photo-dialog .icon-button { flex: none; }
-#lab-photo-dialog > img { object-fit: contain; min-height: 0; max-height: 74dvh; background: #faf8f5; mix-blend-mode: multiply; }
+#lab-photo-dialog > img {
+  justify-self: center;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(74dvh, calc(100dvh - 130px));
+  object-fit: scale-down;
+  border-radius: 6px;
+}
 .contact-dialog {
   position: fixed;
   inset: var(--contact-top, 16px) auto auto var(--contact-left, 16px);

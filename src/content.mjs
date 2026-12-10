@@ -468,7 +468,7 @@ export const laboratoryEquipment = {
       {id:'E06', name:['无转子硫化仪','Moving die rheometer'], image:'lab-e06-front.jpg'},
       {id:'E34', name:['高温数字旋转粘度计','High-temperature digital rotational viscometer'], image:'lab-e34-selected.webp'},
       {id:'E35', name:['粘度计温度控制器','Viscometer temperature controller'], image:'lab-e35-selected.webp'},
-      {"id":"E07","name":["注塑机","Injection moulding machine"],"image":"lab-e07-selected.webp"},
+      {id:'E07', name:['注塑机','Injection moulding machine'], image:'lab-e07-un160skii.webp', detailImage:'lab-detail-e07-un160skii.webp'},
       {"id":"E39","name":["平板硫化机","Platen vulcanizing press"],"image":"lab-e39-selected.webp"},
       {"id":"E42","name":["挤出压延设备","Extrusion and calendering equipment"],"image":"lab-e42-selected.webp"},
       {"id":"E38","name":["小型挤出吹膜试验装置","Small-scale extrusion and blown-film trial system"],"image":"lab-e38-selected.webp"},

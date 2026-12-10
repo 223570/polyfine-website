@@ -78,7 +78,7 @@ const laboratoryHighlights = {
   fire:'E01', preparation:'E25', auxiliary:'E27',
 };
 const laboratoryImage = (id, image) => image ?? `lab-${id.toLowerCase()}.jpg`;
-const laboratoryDetailImage = id => `lab-detail-${id.toLowerCase()}.webp`;
+const laboratoryDetailImage = (id, image) => image ?? `lab-detail-${id.toLowerCase()}.webp`;
 const laboratoryDeviceAnchor = id => `lab-device-${id.toLowerCase()}`;
 const imageFiles = {
   1:'polymer-pellets.webp', 2:'protective-film.webp', 4:'production-line.webp', 5:'materials-lab.webp',
@@ -912,10 +912,10 @@ function researchPage(c) {
 }
 function laboratoryPage(c) {
   const {t,pick}=c;
-  const deviceFigure = ({id,name,image}, featured = false) => {
+  const deviceFigure = ({id,name,image,detailImage}, featured = false) => {
     const label = pick(name);
     const photo = esc(c.asset(laboratoryImage(id,image)));
-    const fullPhoto = esc(c.asset(laboratoryDetailImage(id)));
+    const fullPhoto = esc(c.asset(laboratoryDetailImage(id,detailImage)));
     return `<figure class="lab-equipment-card${featured?' lab-equipment-card--featured':''}" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
               <a class="lab-equipment-image" href="${fullPhoto}" aria-label="${esc(t(`放大查看 ${label}照片`,`Enlarge photo of ${label}`))}">
                 <img src="${photo}" alt="" loading="lazy" decoding="async">
@@ -1499,7 +1499,7 @@ for (const lang of ['zh','en']) {
 <body><a href="${esc(destination)}">${esc(c.pick(manufacturingLabel))}</a></body></html>`);
 }
 for(const file of ['site.css','site.js','about-timeline.js','favicon.svg','polyfine-logo-original.png']) copyFileSync('src/'+file,`${assetsDir}/${file}`);
-const laboratoryPhotos = laboratoryDevices.flatMap(({id,image}) => [laboratoryImage(id,image), laboratoryDetailImage(id)]);
+const laboratoryPhotos = laboratoryDevices.flatMap(({id,image,detailImage}) => [laboratoryImage(id,image), laboratoryDetailImage(id,detailImage)]);
 for (const filename of new Set([...Object.values(imageFiles),...Object.values(applicationImages),...Object.keys(applications).map(applicationDetailImage),...productionProducts.flatMap(product=>Object.values(product.photos)),...laboratoryPhotos])) {
   if (!readFileSync(`${assetsDir}/${filename}`).length) throw new Error(`Empty image: ${filename}`);
 }

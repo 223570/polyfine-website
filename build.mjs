@@ -942,10 +942,8 @@ function laboratoryPage(c) {
       }).join('\n      ')}
     </div>
     <dialog id="lab-photo-dialog" aria-labelledby="lab-photo-title">
-      <div class="dialog-top">
-        <h2 id="lab-photo-title"></h2>
-        <button type="button" class="icon-button" data-close autofocus aria-label="${t('关闭照片','Close photo')}">${icon('close')}</button>
-      </div>
+      <h2 id="lab-photo-title" hidden></h2>
+      <button type="button" class="icon-button" data-close autofocus aria-label="${t('关闭照片','Close photo')}">${icon('close')}</button>
       <img alt="">
     </dialog>`;
 }

@@ -1567,8 +1567,9 @@ dialog::backdrop { background: #391021a0; }
 dialog > p { margin-bottom: 16px; }
 #lab-photo-dialog {
   --lab-dialog-padding: clamp(12px, 2vw, 24px);
+  --lab-photo-max-edge: 1000px;
   width: fit-content;
-  max-width: min(calc(100% - 24px), 1000px);
+  max-width: min(calc(100% - 24px), 1000px, calc(var(--lab-photo-max-edge) + 2 * var(--lab-dialog-padding) + 2px));
   height: max-content;
   max-height: calc(100dvh - 24px);
   padding: var(--lab-dialog-padding);
@@ -1587,7 +1588,7 @@ dialog > p { margin-bottom: 16px; }
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: calc(100dvh - 26px - 2 * var(--lab-dialog-padding));
+  max-height: min(var(--lab-photo-max-edge), calc(100dvh - 26px - 2 * var(--lab-dialog-padding)));
   object-fit: scale-down;
   border-radius: 6px;
 }

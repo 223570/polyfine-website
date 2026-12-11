@@ -912,12 +912,17 @@ function researchPage(c) {
 }
 function laboratoryPage(c) {
   const {t,pick}=c;
+  // Several detail files were upscaled from small originals. Limit the display of those softer photos.
+  const photoMaxEdges = {
+    E01:560, E02:560, E04:560, E06:560, E15:560, E17:560, E20:560, E23:560, E32:560, A01:560,
+    E05:680, E12:680, E18:680, E37:680, A02:680,
+  };
   const deviceFigure = ({id,name,image,detailImage}, featured = false) => {
     const label = pick(name);
     const photo = esc(c.asset(laboratoryImage(id,image)));
     const fullPhoto = esc(c.asset(laboratoryDetailImage(id,detailImage)));
     return `<figure class="lab-equipment-card${featured?' lab-equipment-card--featured':''}" id="${laboratoryDeviceAnchor(id)}" data-equipment-id="${id}">
-              <a class="lab-equipment-image" href="${fullPhoto}" aria-label="${esc(t(`放大查看 ${label}照片`,`Enlarge photo of ${label}`))}">
+              <a class="lab-equipment-image" href="${fullPhoto}"${photoMaxEdges[id] ? ` data-photo-max-edge="${photoMaxEdges[id]}"` : ''} aria-label="${esc(t(`放大查看 ${label}照片`,`Enlarge photo of ${label}`))}">
                 <img src="${photo}" alt="" loading="lazy" decoding="async">
                 <span class="lab-equipment-zoom">${icon('zoom')}</span>
               </a>

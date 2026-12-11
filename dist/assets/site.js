@@ -204,6 +204,20 @@ function setupLabPhotos() {
       event.preventDefault();
       opener = link;
       title.textContent = link.closest('figure').querySelector('h3').textContent;
+      dialog.style.removeProperty('--lab-photo-max-edge');
+      const maxEdge = Number(link.dataset.photoMaxEdge);
+      if (maxEdge) {
+        const thumbnail = link.querySelector('img');
+        const {naturalWidth, naturalHeight, clientWidth, clientHeight} = thumbnail;
+        const style = getComputedStyle(thumbnail);
+        const width = clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const height = clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        const ratio = naturalWidth && naturalHeight
+          ? Math.min(width / naturalWidth, height / naturalHeight, style.objectFit === 'scale-down' ? 1 : Infinity)
+          : 0;
+        const minimumEdge = Math.ceil(Math.max(naturalWidth, naturalHeight) * ratio * 1.2);
+        dialog.style.setProperty('--lab-photo-max-edge', `clamp(${minimumEdge}px, 82vw, ${maxEdge}px)`);
+      }
       image.src = link.href;
       dialog.showModal();
     });

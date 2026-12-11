@@ -463,7 +463,7 @@ export const laboratoryEquipment = {
   flow: {
     title:['加工、流动与流变','Processing, flow & rheology'],
     devices:[
-      {id:'E19', name:['熔体流动速率仪','Melt flow rate tester'], image:'lab-e19-clean.webp', detailImage:'lab-detail-e19-clean.webp'},
+      {id:'E19', name:['熔体流动速率仪','Melt flow rate tester'], image:'lab-e19-clean.webp', detailImage:'lab-detail-e19-background.webp'},
       {id:'E20', name:['熔体流动速率仪','Melt flow rate tester']},
       {id:'E06', name:['无转子硫化仪','Moving die rheometer'], image:'lab-e06-front.jpg'},
       {id:'E34', name:['高温数字旋转粘度计','High-temperature digital rotational viscometer'], image:'lab-e34-selected.webp'},
@@ -480,7 +480,7 @@ export const laboratoryEquipment = {
     devices:[
       {id:'E02', name:['热变形与维卡软化点测定仪','Heat deflection and Vicat tester']},
       {id:'E14', name:['氧化诱导期测定仪','Oxidation induction time tester'], image:'lab-e14-candidate.jpg'},
-      {id:'E03', name:['高温高湿箱','Temperature and humidity chamber'], image:'lab-e03-alternate.jpg'},
+      {id:'E03', name:['高温高湿箱','Temperature and humidity chamber'], image:'lab-e03-clean.webp', detailImage:'lab-detail-e03-clean.webp'},
       {id:'E15', name:['真空干燥箱','Vacuum drying oven'], image:'lab-e15-alternate.jpg'},
       {id:'E18', name:['电热鼓风干燥箱','Forced-air drying oven'], image:'lab-e18-clean.webp'},
       {id:'E30', name:['差示扫描量热仪','Differential scanning calorimeter'], image:'lab-e30-selected.webp'},
@@ -494,7 +494,7 @@ export const laboratoryEquipment = {
       {id:'E21', name:['透过率雾度仪','Haze and transmittance meter'], image:'lab-e21-th-100-front.jpg'},
       {id:'E04', name:['HPLC 分离模块','HPLC separations module']},
       {id:'E05', name:['示差折光检测器','Refractive index detector'], image:'lab-e05-clean.webp'},
-      {id:'E10', name:['电子卤素水分快速测定仪','Halogen moisture analyser'], image:'lab-halogen-open.jpg'},
+      {id:'E10', name:['电子卤素水分快速测定仪','Halogen moisture analyser'], image:'lab-halogen-open.jpg', detailImage:'lab-detail-e10-clean.webp'},
       {id:'E28', name:['电子分析天平','Electronic analytical balance'], image:'lab-e28-selected.webp'},
       {id:'E32', name:['双量程电子分析天平','Dual-range analytical balance'], image:'lab-e32-selected.webp'},
     ],
@@ -517,7 +517,7 @@ export const laboratoryEquipment = {
       {id:'E26', name:['圆形集热式磁力搅拌器','Round heating magnetic stirrer'], image:'lab-e26-selected.webp'},
       {id:'E29', name:['四联磁力搅拌器','Four-position magnetic stirrer'], image:'lab-e29-selected.webp'},
       {id:'E36', name:['立式电动分散／均质装置','Stand-mounted disperser / homogeniser'], image:'lab-e36-selected.webp'},
-      {"id":"E37","name":["箱式干燥机","Cabinet dryer"],"image":"lab-e37-selected.webp"},
+      {"id":"E37","name":["箱式干燥机","Cabinet dryer"],"image":"lab-e37-clean.webp","detailImage":"lab-detail-e37-clean.webp"},
       {"id":"E41","name":["料斗式干燥机","Hopper dryer"],"image":"lab-e41-selected.webp"},
     ],
   },

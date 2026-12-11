@@ -525,11 +525,8 @@ export const laboratoryEquipment = {
     title:['辅助设备','Auxiliary equipment'],
     devices:[
       {id:'A01', name:['智能不锈钢电热板','Stainless steel laboratory hotplate'], image:'lab-a01-series.jpg'},
-      {id:'A02', name:['压缩气体钢瓶柜','Compressed gas cylinder cabinet'], image:'lab-a02-clean.webp'},
       {id:'A04', name:['指针式橡胶硬度计','Dial rubber durometer']},
       {id:'E27', name:['透明双手套口操作箱','Clear dual-port glove box'], image:'lab-e27-selected.webp'},
-      {id:'A05', name:['灰白双门钢瓶安全柜','Grey double-door gas cylinder cabinet'], image:'lab-a05-selected.webp'},
-      {"id":"A06","name":["移动式工业冷风机","Portable industrial air cooler"],"image":"lab-a06-selected.webp"},
     ],
   },
 };

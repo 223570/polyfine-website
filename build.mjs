@@ -915,7 +915,7 @@ function laboratoryPage(c) {
   // Several detail files were upscaled from small originals. Limit the display of those softer photos.
   const photoMaxEdges = {
     E01:560, E02:560, E04:560, E06:560, E15:560, E17:560, E20:560, E23:560, E32:560, A01:560,
-    E05:680, E12:680, E18:680, E37:680, A02:680,
+    E05:680, E12:680, E18:680, E37:680,
   };
   const deviceFigure = ({id,name,image,detailImage}, featured = false) => {
     const label = pick(name);
